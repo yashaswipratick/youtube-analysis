@@ -18,7 +18,9 @@ spring:
               - https://www.googleapis.com/auth/yt-analytics.readonly
               # Required for estimated revenue and ad performance reports on monetized channels.
               - https://www.googleapis.com/auth/yt-analytics-monetary.readonly
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            # Keep the OAuth callback stable even when the UI is opened via localhost or 127.0.0.1.
+            # For deployed environments, set GOOGLE_REDIRECT_URI to the public backend callback URL.
+            redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8080/login/oauth2/code/google}
             authorization-grant-type: authorization_code
         provider:
           google:
