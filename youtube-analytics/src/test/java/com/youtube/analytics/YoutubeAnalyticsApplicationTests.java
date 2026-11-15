@@ -8,6 +8,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import com.datastax.oss.driver.api.core.CqlSession;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -30,6 +31,9 @@ class YoutubeAnalyticsApplicationTests {
     private Environment environment;
 
     @Autowired
+    private ClientRegistrationRepository clientRegistrationRepository;
+
+    @Autowired
     private MockMvc mockMvc;
 
     @MockBean
@@ -43,6 +47,12 @@ class YoutubeAnalyticsApplicationTests {
         assertThat(environment.getProperty("spring.security.oauth2.client.registration.google.client-secret"))
                 .isNotBlank()
                 .doesNotStartWith("${");
+    }
+
+    @Test
+    void googleOAuthUsesCanonicalLocalRedirectUriByDefault() {
+        assertThat(clientRegistrationRepository.findByRegistrationId("google").getRedirectUri())
+                .isEqualTo("http://localhost:8080/login/oauth2/code/google");
     }
 
     @Test

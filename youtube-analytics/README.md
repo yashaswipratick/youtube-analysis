@@ -64,15 +64,17 @@ mvn spring-boot:run
 
 The backend listens on `http://localhost:8080` by default. Its root returns backend-service JSON, the API routes remain under `/api/youtube-analytics/v1`, and the direct Google OAuth URL is `http://localhost:8080/oauth2/authorization/google`. A direct OAuth login finishes on the backend's `/api/youtube-analytics/v1/oauth/success` JSON response.
 
+**Google OAuth redirect URI (local development):** the backend callback is explicitly pinned to `http://localhost:8080/login/oauth2/code/google`. In Google Cloud Console, use the **Web application** OAuth client whose client ID is configured in this app, then open **APIs & Services → Credentials → Authorized redirect URIs** and add this exact URI. Do not use a Desktop application client for this Spring Boot web-server flow. Do not add the frontend origin (`http://localhost:3000`) as the redirect URI; it is only the UI origin. For a deployed backend, set `GOOGLE_REDIRECT_URI` to the exact public callback, for example `https://YOUR_API_HOST/login/oauth2/code/google`, and register that same URI in Google Cloud Console. The scheme, hostname, port, path and trailing slash must match exactly. When changing `SERVER_PORT`, also change `GOOGLE_REDIRECT_URI` and the Google Cloud Console entry.
+
 Run the independent UI in a second terminal:
 
 ```sh
 python3 -m http.server 3000 --bind 127.0.0.1 --directory front-end
 ```
 
-Open `http://localhost:3000/`. The UI's backend base URL is configured in `front-end/config.js` (`apiBaseUrl`, default `http://localhost:8080`). The UI sign-in button starts OAuth through the backend's `/api/youtube-analytics/v1/oauth/start` route; that flow returns to the UI after sign-in, while directly opening the OAuth URL above displays the backend success response. The backend root (`/`) returns JSON service metadata, never the UI.
+Open `http://localhost:3000/` (use `localhost` consistently rather than switching between `localhost` and `127.0.0.1` during sign-in). The UI's backend base URL is configured in `front-end/config.js` (`apiBaseUrl`, default `http://localhost:8080`). The UI sign-in button starts OAuth through the backend's `/api/youtube-analytics/v1/oauth/start` route; that flow returns to the UI after sign-in, while directly opening the OAuth URL above displays the backend success response. The backend root (`/`) returns JSON service metadata, never the UI.
 
-To change the backend port, start it with `SERVER_PORT=8090 mvn spring-boot:run` and update `apiBaseUrl` in `front-end/config.js` to `http://localhost:8090`. Also set `CORS_ALLOWED_ORIGINS` if the frontend origin changes, and `UI_BASE_URL` if the UI URL changes. In Google Cloud Console, update the OAuth client's authorized redirect URI to `http://localhost:8090/login/oauth2/code/google` when changing the backend port; Google redirects to the Spring Boot callback port, never the UI port. CORS origins are configured with `CORS_ALLOWED_ORIGINS` (comma-separated).
+To change the backend port, start it with `SERVER_PORT=8090 mvn spring-boot:run`, set `GOOGLE_REDIRECT_URI=http://localhost:8090/login/oauth2/code/google`, and update `apiBaseUrl` in `front-end/config.js` to `http://localhost:8090`. Also set `CORS_ALLOWED_ORIGINS` if the frontend origin changes, and `UI_BASE_URL` if the UI URL changes. Register the same `GOOGLE_REDIRECT_URI` value in the Google OAuth client's authorized redirect URIs; Google redirects to the Spring Boot callback port, never the UI port. CORS origins are configured with `CORS_ALLOWED_ORIGINS` (comma-separated).
 
 ### Format-specific dashboards
 
