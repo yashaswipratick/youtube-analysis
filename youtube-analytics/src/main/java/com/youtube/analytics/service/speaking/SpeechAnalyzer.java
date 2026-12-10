@@ -39,7 +39,7 @@ public class SpeechAnalyzer {
     private static final double OPENING_SECONDS = 120.0;
     private static final double OPENING_STEP = 15.0;
     // Multi-word fillers are listed first so they are matched before their parts.
-    private static final List<String> FILLERS = List.of(
+    public static final List<String> FILLERS = List.of(
             "you know", "i mean", "kind of", "sort of", "so yeah",
             "um", "umm", "uh", "uhh", "hmm", "basically", "actually", "literally", "matlab",
             // Hindi, in Devanagari as YouTube writes Hindi captions.

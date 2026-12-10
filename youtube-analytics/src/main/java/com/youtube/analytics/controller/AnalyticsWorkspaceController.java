@@ -1,6 +1,7 @@
 package com.youtube.analytics.controller;
 
 import com.youtube.analytics.service.progress.ProgressService;
+import com.youtube.analytics.service.scriptcoach.ScriptCoachService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import com.youtube.analytics.service.plan.WeeklyPlanService;
@@ -44,6 +45,7 @@ public class AnalyticsWorkspaceController {
     private final ShortsCoachService shortsCoachService;
     private final WeeklyPlanService weeklyPlanService;
     private final ProgressService progressService;
+    private final ScriptCoachService scriptCoachService;
 
     @GetMapping("/channel/mine")
     public ResponseEntity<Map<String, Object>> myChannel(
@@ -158,6 +160,40 @@ public class AnalyticsWorkspaceController {
         String actionId = body == null ? null : java.util.Objects.toString(body.get("actionId"), null);
         boolean done = body != null && Boolean.TRUE.equals(body.get("done"));
         return ResponseEntity.ok(progressService.setActionDone(requireOwner(principal), actionId, done));
+    }
+
+    /** Step 6: send an idea to VlogScript Studio as a new episode draft. Body: {"idea", "topic", "evidence"}. */
+    @PostMapping("/script/draft")
+    public ResponseEntity<Map<String, Object>> scriptDraft(@RequestBody Map<String, Object> body,
+                                                           @AuthenticationPrincipal OAuth2User principal) {
+        String owner = requireOwner(principal);
+        try {
+            return ResponseEntity.ok(scriptCoachService.draftFromIdea(owner, text(body, "idea"), text(body, "topic"), text(body, "evidence")));
+        } catch (IllegalArgumentException ex) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
+    /** Episodes in VlogScript Studio, for the Script check picker. */
+    @GetMapping("/script/episodes")
+    public ResponseEntity<Map<String, Object>> scriptEpisodes(@AuthenticationPrincipal OAuth2User principal) {
+        return ResponseEntity.ok(Map.of("episodes", scriptCoachService.episodes(requireOwner(principal))));
+    }
+
+    /** Checks a written episode against your speaking: length at your pace, fillers, long sentences, the opening. */
+    @GetMapping("/script/check")
+    public ResponseEntity<Map<String, Object>> scriptCheck(@RequestParam String tripId, @RequestParam String episodeId,
+                                                           @AuthenticationPrincipal OAuth2User principal) {
+        String owner = requireOwner(principal);
+        try {
+            return ResponseEntity.ok(scriptCoachService.check(owner, tripId, episodeId));
+        } catch (IllegalArgumentException ex) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, ex.getMessage(), ex);
+        }
+    }
+
+    private static String text(Map<String, Object> body, String key) {
+        return body == null || body.get(key) == null ? null : body.get(key).toString();
     }
 
     /** Shorts Coach: which Shorts turn viewers into subscribers, which lengths work, where viewers swipe away. */

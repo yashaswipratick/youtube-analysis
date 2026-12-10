@@ -34,6 +34,7 @@ public class CreatorCoachController {
     private final CreatorCoachService service;
     private final CreatorCoachExportService exports;
     private final com.youtube.analytics.service.progress.ProgressService progressService;
+    private final com.youtube.analytics.service.vlogscript.VlogScriptStore vlogScriptStore;
 
     @PostMapping("/auth/youtube/connect")
     public ResponseEntity<Map<String, Object>> connectYouTube() {
@@ -243,9 +244,10 @@ public class CreatorCoachController {
     @DeleteMapping("/account/data")
     public ResponseEntity<Map<String, Object>> deleteMyData(@AuthenticationPrincipal OAuth2User principal) {
         progressService.deleteAll(ownerId(principal));
+        vlogScriptStore.deleteAllForOwner(ownerId(principal));
         service.deleteCreatorData(ownerId(principal));
         return ResponseEntity.ok(Map.of("deleted", true,
-                "message", "Creator profiles, transcripts, reports, plans, checklist records and progress history were deleted. Reconnect YouTube if authorization is also required."));
+                "message", "Creator profiles, transcripts, reports, plans, checklist records, VlogScript trips and scripts, and progress history were deleted. Reconnect YouTube if authorization is also required."));
     }
 
     private String ownerId(OAuth2User principal) {

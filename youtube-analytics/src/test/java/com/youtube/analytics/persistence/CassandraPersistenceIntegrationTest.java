@@ -188,4 +188,20 @@ class CassandraPersistenceIntegrationTest {
         assertThat(progressStore.list(ownerId, ProgressStore.Kind.SPEAKING)).isEmpty();
         assertThat(progressStore.get(ownerId, ProgressStore.Kind.WEEK_ACTIONS, "2026-12-07")).isEmpty();
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ideaDraftsLandInTheStudioLibraryAndCanBeChecked() {
+        var coach = new com.youtube.analytics.service.scriptcoach.ScriptCoachService(vlogScriptStore, progressStore);
+        Map<String, Object> first = coach.draftFromIdea(ownerId, "Coorg in monsoon on ₹5,000", "Coorg", null);
+        coach.draftFromIdea(ownerId, "मडिकेरी में एक दिन", "Coorg", null);
+
+        Map<String, Object> trip = vlogScriptStore.getTrip(ownerId, "idea-drafts").orElseThrow();
+        java.util.List<Map<String, Object>> episodes = (java.util.List<Map<String, Object>>) trip.get("episodes");
+        assertThat(episodes).extracting(e -> e.get("title")).containsExactly("Coorg in monsoon on ₹5,000", "मडिकेरी में एक दिन");
+        assertThat((java.util.List<?>) episodes.get(0).get("sections")).hasSize(7);
+
+        Map<String, Object> check = coach.check(ownerId, "idea-drafts", (String) first.get("episodeId"));
+        assertThat((Map<String, Object>) check.get("summary")).containsEntry("words", 0);
+    }
 }
