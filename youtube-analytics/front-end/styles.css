@@ -96,3 +96,6 @@ tr.shorts-best td{background:rgba(61,214,140,.06)}
 /* Idea drafts and Script check */
 .idea-actions{margin-left:auto;display:flex;align-items:center;gap:14px}.idea-actions .idea-link{margin-left:0}.idea-draft{padding:6px 12px;font-size:12px}.idea-drafted{font-size:12px;color:#3dd68c}.idea-drafted a{color:inherit}
 .script-first-line{font-size:18px;line-height:1.5;margin:4px 0 0}.script-first-line.warn{color:#ffb4a8}
+/* Studio numbers on Deep-dive */
+.studio-range{margin-bottom:8px}.studio-quick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.studio-quick .secondary-btn{padding:8px 12px;font-size:12px}
+tr.studio-missing td{color:var(--muted)}.studio-note{font-size:12px;color:var(--muted);max-width:420px}.tag.muted{opacity:.6}.tag.warning{color:#ffcf70;border-color:rgba(255,207,112,.4)}

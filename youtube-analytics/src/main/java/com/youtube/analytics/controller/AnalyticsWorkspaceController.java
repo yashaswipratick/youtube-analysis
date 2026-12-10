@@ -46,6 +46,7 @@ public class AnalyticsWorkspaceController {
     private final WeeklyPlanService weeklyPlanService;
     private final ProgressService progressService;
     private final ScriptCoachService scriptCoachService;
+    private final com.youtube.analytics.service.studio.VideoStudioNumbersService videoStudioNumbersService;
     private final com.youtube.analytics.service.YouTubeReachReportingService reachReportingService;
 
     @GetMapping("/channel/mine")
@@ -153,6 +154,19 @@ public class AnalyticsWorkspaceController {
                     number(body, "impressions") == null ? null : Math.round(number(body, "impressions")),
                     number(body, "clickThroughRatePercent"),
                     number(body, "ageDays") == null ? null : (int) Math.round(number(body, "ageDays"))));
+        } catch (IllegalArgumentException ex) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
+    /** The YouTube Studio "Content" table numbers for one of your videos; dates default to since publishing. */
+    @GetMapping("/video/studio-numbers")
+    public ResponseEntity<Map<String, Object>> studioNumbers(@RequestParam String videoId,
+                                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate startDate,
+                                                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate endDate,
+                                                             @AuthenticationPrincipal OAuth2User principal) {
+        try {
+            return ResponseEntity.ok(videoStudioNumbersService.numbers(videoId.trim(), startDate, endDate, ownerIdOrNull(principal)));
         } catch (IllegalArgumentException ex) {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
         }

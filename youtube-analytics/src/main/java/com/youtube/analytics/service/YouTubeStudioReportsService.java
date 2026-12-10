@@ -56,7 +56,7 @@ public class YouTubeStudioReportsService {
             "annotationClosableImpressions", "annotationCloses", "annotationCloseRate",
             "annotationClickableImpressions", "averageTimeInPlaylist", "playlistAverageViewDuration",
             "playlistEstimatedMinutesWatched", "playlistSaves", "playlistStarts", "playlistViews",
-            "viewsPerPlaylistStart");
+            "viewsPerPlaylistStart", "dislikes", "redViews", "estimatedRedMinutesWatched");
     private static final List<String> OVERVIEW_METRICS = List.of(
             "views", "estimatedMinutesWatched", "subscribersGained", "subscribersLost",
             "averageViewDuration", "averageViewPercentage", "likes", "comments", "shares");
@@ -348,6 +348,31 @@ public class YouTubeStudioReportsService {
         AnalyticsRequestValidator.validateVideoId(videoId);
         return firstRow(query(new DateWindow(startDate, endDate), List.of("views", "estimatedMinutesWatched", "averageViewDuration",
                 "averageViewPercentage", "subscribersGained", "likes", "comments", "shares"), null, "video==" + videoId, null, null));
+    }
+
+    /**
+     * The YouTube Studio "Content" table numbers the Analytics API offers for one video. Engaged views and
+     * YouTube Premium metrics are asked for separately, so a metric YouTube refuses does not lose the rest;
+     * {@code unavailable} lists the ones that failed.
+     */
+    public Map<String, Object> videoStudioTotals(String videoId, LocalDate startDate, LocalDate endDate) {
+        AnalyticsRequestValidator.validateVideoId(videoId);
+        DateWindow window = new DateWindow(startDate, endDate);
+        String filter = "video==" + videoId;
+        Map<String, Object> totals = new LinkedHashMap<>(firstRow(query(window, List.of("views", "estimatedMinutesWatched",
+                "averageViewDuration", "averageViewPercentage", "subscribersGained", "subscribersLost", "likes", "dislikes",
+                "comments", "shares"), null, filter, null, null)));
+        List<String> unavailable = new ArrayList<>();
+        for (List<String> optional : List.of(List.of("engagedViews"), List.of("redViews", "estimatedRedMinutesWatched"))) {
+            try {
+                totals.putAll(firstRow(query(window, optional, null, filter, null, null)));
+            } catch (RuntimeException ex) {
+                log.debug("Optional metrics {} unavailable for {}: {}", optional, videoId, ex.getMessage());
+                unavailable.addAll(optional);
+            }
+        }
+        totals.put("unavailable", unavailable);
+        return totals;
     }
 
     /** Totals for many videos over one date range, one row per video (up to 200 videos per call). */
