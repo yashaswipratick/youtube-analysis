@@ -57,7 +57,7 @@ class YoutubeAnalyticsApplicationTests {
 
     @Test
     void analyticsRoutesRequireAnAuthenticatedOAuthSession() throws Exception {
-        mockMvc.perform(get("/api/youtube-analytics/v1/analytics/reports/capabilities"))
+        mockMvc.perform(get("/api/youtube-analytics/v1/analytics/reports/overview"))
                 .andExpect(status().is3xxRedirection());
     }
 

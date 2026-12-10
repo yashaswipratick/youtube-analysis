@@ -6,9 +6,8 @@ The application binds report metric lists through `YouTubeAnalyticsProperties` a
 `youtube.analytics.metrics.*`. Reporting API field lists bind separately through
 `YouTubeReportingProperties` at `youtube.reporting.metrics.*`.
 
-- `core`, `cards`, `premium`, `retention`, `demographics`, `traffic`,
-  `trend`, `revenue`, `retention-events`, `livestream`, `format`,
-  `playlist`, and `geography` are Analytics API v2 metric groups.
+- `core`, `cards`, `retention`, `demographics`, `traffic`, `trend`,
+  `retention-events`, `format`, and `geography` are Analytics API v2 metric groups.
 - `optional` is a compatibility-facing list of optional reporting fields; its thumbnail
   and end-screen values are **not** valid `reports.query?metrics=...` names.
 - `youtube.reporting.metrics.reach` and `youtube.reporting.metrics.end-screens`
@@ -29,9 +28,9 @@ legacy fields `metrics`, `analyticsMetrics`, `currentStatistics`, and
 `dataFreshness`. It adds:
 
 Supplementary enrichment can be limited with repeated query parameters, for example
-`includeSections=core&includeSections=trend`. Supported values are `core`, `cards`, `premium`,
-`retention`, `demographics`, `traffic`, `trend`, `dimensions`, `liveStream`, `liveOrOnDemand`,
-`youtubeProduct`, `channelBenchmark`, `revenue`, `reach`, `reachCombined`, `endScreens`, and `playlist`.
+`includeSections=core&includeSections=trend`. Supported values are `core`, `cards`,
+`retention`, `demographics`, `traffic`, `trend`, `dimensions`, `channelBenchmark`, `reach`,
+`reachCombined`, and `endScreens`.
 Omitting `includeSections` preserves full legacy enrichment. Supplying one or more values executes
 only those supplementary groups (in addition to reporting-window, derived-insight, and archive
 metadata). Unknown values and an empty supplied list are rejected, not silently ignored. This only
@@ -42,21 +41,15 @@ reduces supplementary calls; it does not alter the base Analytics API query.
 | `reportingWindow` | Effective start/end dates and lag | Uses the configured lag in YouTube reporting timezone (America/Los_Angeles). |
 | `core` | Basic video metrics, filtered by video | Includes first 48 hours, first 7 days, first 28 days, and lifetime windows. |
 | `cards` | Card impressions/clicks/click-through rates | Queried separately from core metrics. |
-| `premium` | Red/Premium views and watch time | May be unavailable for videos with no Premium activity. |
 | `retention` | `elapsedVideoTimeRatio` plus retention metrics | Supports `audienceType`, subscribed status, and YouTube product filters. |
 | `demographics` | `ageGroup,gender` with `viewerPercentage` | Percentages are returned as reported by YouTube. |
 | `traffic` | `insightTrafficSourceType` and details | Detail requests use a source-type filter, sort, and maxResults <= 25. |
 | `trend` | Daily `day` and monthly `month` rollups | Monthly requests use first-of-month bounds and completed months only. Includes previous-28-day comparison when history allows. |
 | `dimensions` | Country, city, subscribed status, device, OS, sharing service, playback location, embedded playback detail and format | Each query uses a report-compatible metric list. City and detail reports are capped and sorted as required. |
-| `liveStream` | Concurrent-viewer metrics by livestream position | Only populated for qualifying live-streamed videos. |
-| `liveOrOnDemand` | Daily data filtered to LIVE / ON_DEMAND | Empty sections are normal when a video has no data for that mode. |
-| `youtubeProduct` | Daily data filtered to supported YouTube products | Empty sections are normal for unavailable products or periods. |
 | `channelBenchmark` | Top-video cohort (up to 200 videos) by views | Provides median metrics, IQR outlier fences, target rank if returned, and target-vs-median comparison. This is not a census of all uploads. |
-| `revenue` | Estimated revenue (per metric), ad-type performance, playback-based performance | Separated into compatible requests; requires monetary scope and YPP eligibility where applicable. |
 | `reach` | Reporting type `channel_reach_basic_a1` | Basic thumbnail impressions and CTR; asynchronous report availability and report-file lag apply. |
 | `reachCombined` | Reporting type `channel_reach_combined_a1` | Reach metrics by traffic source, traffic-source detail, OS, and device; asynchronous report availability and report-file lag apply. |
 | `endScreens` | Reporting type `channel_end_screens_a2` | Asynchronous report availability and report-file lag apply. |
-| `playlist` | Not queried from a video ID alone | Playlist metrics require a playlist identifier. Per-video add/remove counts remain in core. |
 | `derivedInsights` | Application-calculated values | Includes engagement rates, subscribers per 1,000 views, net subscribers, average watch time per view and a 28-day view change where data is available. |
 | `archive` | Local JSON/CSV files and `snapshot.json` | Contains a snapshot ID and replay endpoint hint. |
 
@@ -72,18 +65,6 @@ processed Analytics API metrics. The current counters are applied to `metrics` o
 requested range covers the publication day and its end date is not earlier than the publication
 day. `analyticsMetrics` preserves the date-filtered Analytics API values.
 
-## Playlist report endpoint
-
-`GET /api/youtube-analytics/v1/analytics/reports/playlists/{playlistId}?lastNDays=28`
-returns playlist overview metrics, daily time series, and traffic-source breakdown. It uses
-the official YouTube Analytics API v2 playlist report combinations with the required
-`playlist==PLAYLIST_ID` filter. Playlist IDs are validated before making Google API calls.
-The playlist must be available to the authenticated channel; aggregated video metrics can be
-empty for a playlist containing only videos from other channels. The report is separate from
-the single-video response because playlist context cannot be inferred from a video ID alone.
-
-Channel revenue and overview revenue are now split into three separate report groups:
-estimated revenue, ad-performance metrics grouped by `adType`, and playback-based performance.
 Unique viewers in the audience endpoint are queried with the required `day` dimension.
 Daily unique-viewer counts are not added together to invent a multi-day total.
 
@@ -100,14 +81,7 @@ weekly uploads are normalized to uploads per seven calendar days across the exac
 requested date range. Average monthly uploads use the mean Gregorian month length; the displayed
 week/month buckets can still be partial at their edges.
 
-## Bulk endpoint scope
-
-`POST /api/youtube-analytics/v1/analytics/videos` and
-`GET /api/youtube-analytics/v1/analytics/videos/all` return the base Analytics API results and do
-not automatically run supplementary per-video report enrichment. This is intentional: enabling
-full enrichment for every upload would issue many more API calls per request and can trigger quota
-or latency problems on larger channels. Use the single-video route with `includeSections` to fetch
-only the supplementary groups needed for a video.
+## Top videos endpoint
 
 `GET /api/youtube-analytics/v1/analytics/reports/videos/top` accepts `sortBy=views` (default),
 `sortBy=estimatedMinutesWatched`, `sortBy=subscribersGained`, or `sortBy=subscribersLost`.
@@ -163,6 +137,5 @@ The following are not represented as fabricated Analytics API v2 metrics:
 
 - `video_thumbnail_impressions`, `video_thumbnail_impressions_ctr`, and end-screen fields are Reporting API v1 file columns.
 - Shorts “viewed versus swiped away” is not exposed as a supported metric by these report combinations.
-- Playlist-in-context metrics need a playlist ID.
 - Median benchmarks and per-1,000-view conversion values are derived by application logic and do not come from a single YouTube metric. The current channel benchmark is limited to the top 200 videos returned by the query, not every upload.
 - The upload-frequency endpoint uses publish timestamps and a 30-minute in-memory cache to control Data API pagination. It does not yet share a distributed cache across application instances.

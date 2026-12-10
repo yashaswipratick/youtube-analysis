@@ -7,13 +7,9 @@ import com.youtube.analytics.model.VideoAnalyticsResult;
 import com.youtube.analytics.service.AnalyticsDateRangeResolver;
 import com.youtube.analytics.service.AnalyticsDecisionService;
 import com.youtube.analytics.service.DiscoveryOptimizationService;
-import com.youtube.analytics.service.OpenAiAnalysisService;
-import com.youtube.analytics.service.RecommendationEngineService;
 import com.youtube.analytics.service.RetentionAnalysisService;
 import com.youtube.analytics.service.YouTubeAnalyticsService;
 import com.youtube.analytics.service.YouTubeAnalyticsReportAggregationService;
-import com.youtube.analytics.service.YouTubeChannelGeographyAnalyticsService;
-import com.youtube.analytics.service.YouTubeGeographyAnalyticsService;
 import com.youtube.analytics.service.YouTubeTrafficSourceAnalyticsService;
 import com.youtube.analytics.service.YouTubeStudioReportsService;
 import com.youtube.analytics.service.YouTubePublicApiService;
@@ -50,10 +46,6 @@ class YouTubeAnalyticsControllerTest {
         when(reportAggregationService.enrich(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(reportAggregationService.enrich(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
         YouTubeTrafficSourceAnalyticsService trafficSourceService = mock(YouTubeTrafficSourceAnalyticsService.class);
-        YouTubeGeographyAnalyticsService geographyService = mock(YouTubeGeographyAnalyticsService.class);
-        YouTubeChannelGeographyAnalyticsService channelGeographyService = mock(YouTubeChannelGeographyAnalyticsService.class);
-        OpenAiAnalysisService openAiAnalysisService = mock(OpenAiAnalysisService.class);
-        RecommendationEngineService recommendationEngineService = mock(RecommendationEngineService.class);
         RetentionAnalysisService retentionAnalysisService = mock(RetentionAnalysisService.class);
         discoveryOptimizationService = mock(DiscoveryOptimizationService.class);
         analyticsDecisionService = mock(AnalyticsDecisionService.class);
@@ -73,10 +65,6 @@ class YouTubeAnalyticsControllerTest {
                         analyticsService,
                         reportAggregationService,
                         trafficSourceService,
-                        geographyService,
-                        channelGeographyService,
-                        openAiAnalysisService,
-                        recommendationEngineService,
                         retentionAnalysisService,
                         discoveryOptimizationService,
                         analyticsDecisionService,
@@ -153,20 +141,6 @@ class YouTubeAnalyticsControllerTest {
     }
 
     @Test
-    void exposesStudioReportCapabilities() throws Exception {
-        when(studioReportsService.capabilities()).thenReturn(Map.of(
-                "supported", Map.of("overview", "YouTube Analytics API v2"),
-                "unsupportedOrNotOfficiallyExposed", Map.of(
-                        "returningViewers", "Not available through official public API")));
-
-        mockMvc.perform(get("/api/youtube-analytics/v1/analytics/reports/capabilities"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.supported.overview").value("YouTube Analytics API v2"))
-                .andExpect(jsonPath("$.data.unsupportedOrNotOfficiallyExposed.returningViewers").exists());
-    }
-
-    @Test
     void exposesUploadFrequencyReportUsingLastNDays() throws Exception {
         when(studioReportsService.uploadFrequency(any(), any())).thenReturn(Map.of(
                 "report", "upload frequency", "totalPublishedVideosInRange", 3,
@@ -183,43 +157,26 @@ class YouTubeAnalyticsControllerTest {
     }
 
     @Test
-    void exposesPlaylistAnalyticsReportUsingPlaylistIdAndDateRange() throws Exception {
-        when(studioReportsService.playlistAnalytics(any(), any(), eq("PLabcdefghijklmno01234567")))
-                .thenReturn(Map.of("report", "playlist analytics", "playlistId", "PLabcdefghijklmno01234567",
-                        "overviewStatus", "AVAILABLE", "overview", Map.of("playlistViews", 25)));
-
-        mockMvc.perform(get("/api/youtube-analytics/v1/analytics/reports/playlists/PLabcdefghijklmno01234567")
-                        .param("lastNDays", "15"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.playlistId").value("PLabcdefghijklmno01234567"))
-                .andExpect(jsonPath("$.data.overview.playlistViews").value(25));
-    }
-
-    @Test
     void exposesStudioOverviewReportUsingLastNDays() throws Exception {
         when(studioReportsService.overview(any(), any())).thenReturn(Map.of(
                 "report", "channel overview",
                 "startDate", "2026-10-01",
                 "endDate", "2026-10-15",
-                "metrics", Map.of("views", 57, "netSubscribers", 3),
-                "revenueAvailable", false));
+                "metrics", Map.of("views", 57, "netSubscribers", 3)));
 
         mockMvc.perform(get("/api/youtube-analytics/v1/analytics/reports/overview")
                         .param("lastNDays", "15"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.metrics.views").value(57))
-                .andExpect(jsonPath("$.data.metrics.netSubscribers").value(3))
-                .andExpect(jsonPath("$.data.revenueAvailable").value(false));
+                .andExpect(jsonPath("$.data.metrics.netSubscribers").value(3));
     }
 
     @Test
     void acceptsDefaultLastNDaysWhenOmitted() throws Exception {
         when(studioReportsService.overview(any(), any())).thenReturn(Map.of(
                 "report", "channel overview",
-                "metrics", Map.of("views", 57),
-                "revenueAvailable", false));
+                "metrics", Map.of("views", 57)));
 
         mockMvc.perform(get("/api/youtube-analytics/v1/analytics/reports/overview"))
                 .andExpect(status().isOk())

@@ -16,8 +16,6 @@ spring:
               # Required by Google's OAuth-protected captions.list/download endpoints.
               - https://www.googleapis.com/auth/youtube.force-ssl
               - https://www.googleapis.com/auth/yt-analytics.readonly
-              # Required for estimated revenue and ad performance reports on monetized channels.
-              - https://www.googleapis.com/auth/yt-analytics-monetary.readonly
             # Keep the OAuth callback stable even when the UI is opened via localhost or 127.0.0.1.
             # For deployed environments, set GOOGLE_REDIRECT_URI to the public backend callback URL.
             redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8080/login/oauth2/code/google}
@@ -63,17 +61,13 @@ youtube:
     metrics:
       core: views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,dislikes,comments,shares,subscribersGained,subscribersLost,videosAddedToPlaylists,videosRemovedFromPlaylists
       cards: cardImpressions,cardClicks,cardClickRate,cardTeaserImpressions,cardTeaserClicks,cardTeaserClickRate
-      premium: redViews,estimatedRedMinutesWatched
       retention: audienceWatchRatio,relativeRetentionPerformance
       demographics: viewerPercentage
       traffic: engagedViews,views,estimatedMinutesWatched
       trend: views,estimatedMinutesWatched,subscribersGained,shares,uniques
-      revenue: estimatedRevenue,estimatedAdRevenue,estimatedRedPartnerRevenue,grossRevenue,cpm,playbackBasedCpm,monetizedPlaybacks,adImpressions
       optional: videoThumbnailImpressions,videoThumbnailImpressionsClickRate,endScreenElementImpressions,endScreenElementClicks,endScreenElementClickRate
       retention-events: startedWatching,stoppedWatching,totalSegmentImpressions
-      livestream: averageConcurrentViewers,peakConcurrentViewers
       format: views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage
-      playlist: averageTimeInPlaylist,playlistAverageViewDuration,playlistEstimatedMinutesWatched,playlistSaves,playlistStarts,playlistViews,viewsPerPlaylistStart
       geography: engagedViews,views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage
 
   reporting:

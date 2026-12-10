@@ -57,9 +57,8 @@ public class YouTubeAnalyticsReportAggregationService {
             List.of("engagedViews", "views", "estimatedMinutesWatched");
     private static final Set<Integer> TRANSIENT_STATUSES = Set.of(429);
     private static final Set<String> ENRICHMENT_SECTIONS = Set.of(
-            "core", "cards", "premium", "retention", "demographics", "traffic", "trend",
-            "dimensions", "liveStream", "liveOrOnDemand", "youtubeProduct", "channelBenchmark",
-            "revenue", "reach", "reachCombined", "endScreens", "playlist");
+            "core", "cards", "retention", "demographics", "traffic", "trend",
+            "dimensions", "channelBenchmark", "reach", "reachCombined", "endScreens");
 
     private final WebClient youTubeWebClient;
     private final ObjectMapper objectMapper;
@@ -135,27 +134,19 @@ public class YouTubeAnalyticsReportAggregationService {
         if (selected.contains("core")) sections.put("core", coreWindows(result, publishDay, safeEnd, archive));
         if (selected.contains("cards")) sections.put("cards", analyticsReport("cards", result.getVideoId(), boundedStart, safeEnd,
                 analyticsProperties.getMetrics().getCards(), null, null, null, null, archive));
-        if (selected.contains("premium")) sections.put("premium", analyticsReport("premium", result.getVideoId(), boundedStart, safeEnd,
-                analyticsProperties.getMetrics().getPremium(), null, null, null, null, archive));
         if (selected.contains("retention")) sections.put("retention", retentionReports(result.getVideoId(), boundedStart, safeEnd, archive));
         if (selected.contains("demographics")) sections.put("demographics", analyticsReport("demographics", result.getVideoId(), boundedStart, safeEnd,
                 analyticsProperties.getMetrics().getDemographics(), "ageGroup,gender", null, "-viewerPercentage", 50, archive));
         if (selected.contains("traffic")) sections.put("traffic", trafficReports(result.getVideoId(), boundedStart, safeEnd, archive));
         if (selected.contains("trend")) sections.put("trend", trendReports(result.getVideoId(), boundedStart, safeEnd, publishDay, archive));
         if (selected.contains("dimensions")) sections.put("dimensions", dimensionReports(result.getVideoId(), boundedStart, safeEnd, archive));
-        if (selected.contains("liveStream")) sections.put("liveStream", liveStreamReports(result.getVideoId(), boundedStart, safeEnd, archive));
-        if (selected.contains("liveOrOnDemand")) sections.put("liveOrOnDemand", liveOrOnDemandReports(result.getVideoId(), boundedStart, safeEnd, archive));
-        if (selected.contains("youtubeProduct")) sections.put("youtubeProduct", youtubeProductReports(result.getVideoId(), boundedStart, safeEnd, archive));
         if (selected.contains("channelBenchmark")) sections.put("channelBenchmark", channelBenchmarkReport(result, boundedStart, safeEnd, archive));
-        if (selected.contains("revenue")) sections.put("revenue", revenueReports(result.getVideoId(), boundedStart, safeEnd, archive));
         if (selected.contains("reach")) sections.put("reach", reportingApiReport(result.getVideoId(), boundedStart, safeEnd,
                 "channel_reach_basic_a1", "reach", reportingProperties.getMetrics().getReach(), archive));
         if (selected.contains("reachCombined")) sections.put("reachCombined", reportingApiReport(result.getVideoId(), boundedStart, safeEnd,
                 "channel_reach_combined_a1", "reachCombined", reportingProperties.getMetrics().getReachCombined(), archive));
         if (selected.contains("endScreens")) sections.put("endScreens", reportingApiReport(result.getVideoId(), boundedStart, safeEnd,
                 "channel_end_screens_a2", "endScreens", reportingProperties.getMetrics().getEndScreens(), archive));
-        if (selected.contains("playlist")) sections.put("playlist", notApplicable(
-                "Playlist-level metrics require a playlist ID. Video add/remove playlist counters remain available in core."));
         if (selected.contains("reach") || selected.contains("reachCombined") || selected.contains("endScreens")) {
             sections.put("optionalMetricValidation", optionalMetricValidation(sections));
         }
@@ -375,40 +366,6 @@ public class YouTubeAnalyticsReportAggregationService {
         return reports;
     }
 
-    private Map<String, Object> liveStreamReports(
-            String videoId, LocalDate start, LocalDate end, ArchiveContext archive) {
-        Map<String, Object> live = new LinkedHashMap<>();
-        List<String> metrics = analyticsProperties.getMetrics().getLivestream();
-        live.put("summary", analyticsReport("livestream-summary", videoId, start, end,
-                metrics, null, null, null, null, archive));
-        live.put("byPosition", analyticsReport("livestream-position", videoId, start, end,
-                metrics, "livestreamPosition", null, null, 200, archive));
-        live.put("note", "These metrics are only populated for eligible live-streamed videos; an empty response is expected for ordinary on-demand videos.");
-        return live;
-    }
-
-    private Map<String, Object> liveOrOnDemandReports(
-            String videoId, LocalDate start, LocalDate end, ArchiveContext archive) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        for (String mode : List.of("LIVE", "ON_DEMAND")) {
-            result.put(mode, analyticsReport("live-or-on-demand-" + mode.toLowerCase(Locale.ROOT),
-                    videoId, start, end, analyticsProperties.getMetrics().getTraffic(), "day",
-                    "video==" + videoId + ";liveOrOnDemand==" + mode, "day", 200, archive));
-        }
-        return result;
-    }
-
-    private Map<String, Object> youtubeProductReports(
-            String videoId, LocalDate start, LocalDate end, ArchiveContext archive) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        for (String product : List.of("CORE", "GAMING", "KIDS", "MUSIC")) {
-            result.put(product, analyticsReport("youtube-product-" + product.toLowerCase(Locale.ROOT),
-                    videoId, start, end, analyticsProperties.getMetrics().getTraffic(), "day",
-                    "video==" + videoId + ";youtubeProduct==" + product, "day", 200, archive));
-        }
-        return result;
-    }
-
     private Map<String, Object> channelBenchmarkReport(
             VideoAnalyticsResult target, LocalDate start, LocalDate end, ArchiveContext archive) {
         String reportName = "channel-video-benchmark";
@@ -527,30 +484,6 @@ public class YouTubeAnalyticsReportAggregationService {
         Number number = asNumber(value);
         if (number != null) return number.doubleValue();
         return null;
-    }
-
-    private Map<String, Object> revenueReports(
-            String videoId, LocalDate start, LocalDate end, ArchiveContext archive) {
-        Map<String, Object> revenue = new LinkedHashMap<>();
-        Map<String, Object> estimates = new LinkedHashMap<>();
-        for (String metric : analyticsProperties.getMetrics().getRevenue()) {
-            if (!List.of("estimatedRevenue", "estimatedAdRevenue", "estimatedRedPartnerRevenue").contains(metric)) continue;
-            estimates.put(metric, analyticsReport("estimated-" + metric.toLowerCase(Locale.ROOT),
-                    videoId, start, end, List.of(metric), null, null, null, null, archive));
-        }
-        revenue.put("estimated", estimates);
-        List<String> adPerformance = analyticsProperties.getMetrics().getRevenue().stream()
-                .filter(metric -> List.of("grossRevenue", "adImpressions", "cpm").contains(metric))
-                .toList();
-        revenue.put("adPerformance", analyticsReport("ad-performance", videoId, start, end,
-                adPerformance, "adType", null, null, 50, archive));
-        List<String> playback = analyticsProperties.getMetrics().getRevenue().stream()
-                .filter(metric -> List.of("playbackBasedCpm", "monetizedPlaybacks").contains(metric))
-                .toList();
-        revenue.put("playbackPerformance", analyticsReport("playback-performance", videoId, start, end,
-                playback, null, null, null, null, archive));
-        revenue.put("availabilityNote", "Revenue sections are independently unavailable if monetary access, monetization, or a report combination is unsupported.");
-        return revenue;
     }
 
     private Map<String, Object> analyticsReport(

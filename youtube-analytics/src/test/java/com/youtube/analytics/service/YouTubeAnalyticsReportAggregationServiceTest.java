@@ -54,9 +54,11 @@ class YouTubeAnalyticsReportAggregationServiceTest {
         VideoAnalyticsResult enriched = service.enrich(input);
 
         assertThat(enriched.getReportSections()).containsKeys(
-                "core", "cards", "premium", "retention", "demographics", "traffic",
-                "trend", "dimensions", "liveStream", "liveOrOnDemand", "youtubeProduct",
-                "channelBenchmark", "revenue", "reach", "reachCombined", "endScreens", "optionalMetricValidation", "archive");
+                "core", "cards", "retention", "demographics", "traffic",
+                "trend", "dimensions", "channelBenchmark", "reach", "reachCombined", "endScreens",
+                "optionalMetricValidation", "archive");
+        assertThat(enriched.getReportSections()).doesNotContainKeys(
+                "premium", "liveStream", "liveOrOnDemand", "youtubeProduct", "revenue", "playlist");
         Map<?, ?> benchmark = (Map<?, ?>) enriched.getReportSections().get("channelBenchmark");
         Map<?, ?> benchmarkSummary = (Map<?, ?>) benchmark.get("summary");
         assertThat(benchmarkSummary.get("medianViews")).isEqualTo(12.0);
@@ -75,17 +77,21 @@ class YouTubeAnalyticsReportAggregationServiceTest {
         assertThat(replayed.getRawReportResponses()).isNotEmpty()
                 .containsEntry("base-analytics", ANALYTICS_RESPONSE);
         assertThat(snapshot.resolve("base-analytics.json")).exists();
-        assertThat(replayed.getReportSections()).containsKeys("core", "traffic", "revenue");
+        assertThat(replayed.getReportSections()).containsKeys("core", "traffic", "reach");
     }
 
     @Test
     void paginatesReportingJobsAndReportsAndWeightsReportingRatesByImpressions() {
         AtomicInteger calls = new AtomicInteger();
+        // Report days must fall inside the query window, which is relative to today.
+        LocalDate safeEnd = LocalDate.now(ZoneId.of("America/Los_Angeles")).minusDays(3);
+        String day1 = safeEnd.minusDays(10).toString();
+        String day2 = safeEnd.minusDays(9).toString();
         String csv = """
                 video_id,date,video_thumbnail_impressions,video_thumbnail_impressions_ctr,end_screen_element_impressions,end_screen_element_clicks,end_screen_element_click_rate
                 laQbWAoa3NI,2026-10-01,100,0.1,50,5,0.2
                 laQbWAoa3NI,2026-10-02,300,0.2,150,30,0.4
-                """;
+                """.replace("2026-10-01", day1).replace("2026-10-02", day2);
         ExchangeFunction exchange = request -> {
             calls.incrementAndGet();
             String uri = request.url().toString();
@@ -105,12 +111,12 @@ class YouTubeAnalyticsReportAggregationServiceTest {
                             {"reports":[{"id":"reach-report-1","startTime":"2026-10-01T00:00:00Z",
                              "endTime":"2026-10-02T23:59:59Z","downloadUrl":"https://youtubereporting.googleapis.com/download/reach.csv"}],
                              "nextPageToken":"reports-next"}
-                            """;
+                            """.replace("2026-10-01", day1).replace("2026-10-02", day2);
                 } else {
                     body = """
                             {"reports":[{"id":"end-screen-report-1","startTime":"2026-10-01T00:00:00Z",
                              "endTime":"2026-10-02T23:59:59Z","downloadUrl":"https://youtubereporting.googleapis.com/download/end-screens.csv"}]}
-                            """;
+                            """.replace("2026-10-01", day1).replace("2026-10-02", day2);
                 }
             } else if (uri.contains("/jobs") && uri.contains("pageToken=jobs-next")) {
                 body = "{\"jobs\":[]}";
@@ -138,7 +144,6 @@ class YouTubeAnalyticsReportAggregationServiceTest {
                 properties,
                 new YouTubeReportingProperties());
 
-        LocalDate safeEnd = LocalDate.now(ZoneId.of("America/Los_Angeles")).minusDays(3);
         VideoAnalyticsResult input = VideoAnalyticsResult.builder()
                 .videoId(VIDEO_ID)
                 .title("Weekend Trip")
@@ -184,7 +189,7 @@ class YouTubeAnalyticsReportAggregationServiceTest {
         VideoAnalyticsResult enriched = service.enrich(input, java.util.Set.of("core", "trend"));
 
         assertThat(enriched.getReportSections()).containsKeys("core", "trend", "requestedSections", "archive")
-                .doesNotContainKeys("cards", "retention", "demographics", "traffic", "revenue", "reach", "endScreens");
+                .doesNotContainKeys("cards", "retention", "demographics", "traffic", "reach", "endScreens");
         assertThat(enriched.getReportSections().get("requestedSections")).isEqualTo(List.of("core", "trend"));
         assertThat(calls.get()).isLessThan(10);
         assertThat(Files.exists(archiveDirectory.resolve(VIDEO_ID)

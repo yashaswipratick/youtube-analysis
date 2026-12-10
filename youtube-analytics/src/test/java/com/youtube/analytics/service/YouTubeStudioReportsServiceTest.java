@@ -46,7 +46,7 @@ class YouTubeStudioReportsServiceTest {
     }
 
     @Test
-    void overviewReturnsCoreMetricsAndMarksRevenueUnavailableWithoutMonetaryAccess() {
+    void overviewReturnsCoreMetricsAndNetSubscribersWithoutRevenueQueries() {
         AtomicInteger requestCount = new AtomicInteger();
         ExchangeFunction exchange = request -> {
             int call = requestCount.incrementAndGet();
@@ -88,7 +88,7 @@ class YouTubeStudioReportsServiceTest {
         Map<String, Object> metrics = (Map<String, Object>) result.get("metrics");
         assertThat(result).containsEntry("startDate", "2026-10-01")
                 .containsEntry("endDate", "2026-10-15")
-                .containsEntry("revenueAvailable", false);
+                .doesNotContainKeys("revenue", "revenueAvailable");
         assertThat(metrics).containsEntry("views", 57)
                 .containsEntry("estimatedMinutesWatched", 120)
                 .containsEntry("subscribersGained", 4)
@@ -96,15 +96,8 @@ class YouTubeStudioReportsServiceTest {
                 .containsEntry("netSubscribers", 3L)
                 .containsEntry("averageViewDuration", 40)
                 .containsEntry("averageViewPercentage", 35.5);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> revenue = (Map<String, Object>) result.get("revenue");
-        assertThat(revenue).containsEntry("available", false);
-        @SuppressWarnings("unchecked")
-        Map<String, String> revenueStatus = (Map<String, String>) revenue.get("sectionStatus");
-        assertThat(revenueStatus).containsEntry("estimatedRevenue", "UNAVAILABLE")
-                .containsEntry("adPerformance", "UNAVAILABLE")
-                .containsEntry("playbackBasedPerformance", "UNAVAILABLE");
-        assertThat(requestCount.get()).isEqualTo(4);
+        // Only the core overview query is made; revenue reports are no longer requested.
+        assertThat(requestCount.get()).isEqualTo(1);
     }
 
     @Test
@@ -181,121 +174,4 @@ class YouTubeStudioReportsServiceTest {
         assertThat(monthly.get(0)).containsEntry("periodStart", "2026-10-01").containsEntry("uploads", 2L);
     }
 
-    @Test
-    void playlistAnalyticsUsesPlaylistFilterForOverviewDailyAndTrafficReports() {
-        List<String> requestUris = new ArrayList<>();
-        ExchangeFunction exchange = request -> {
-            requestUris.add(request.url().toString());
-            String query = request.url().getQuery() == null ? "" : request.url().getQuery();
-            String body;
-            if (query.contains("dimensions=day")) {
-                body = """
-                        {"columnHeaders":[{"name":"day"},{"name":"views"},{"name":"playlistViews"}],
-                         "rows":[["2026-10-01",20,7]]}
-                        """;
-            } else if (query.contains("insightTrafficSourceType")) {
-                body = """
-                        {"columnHeaders":[{"name":"insightTrafficSourceType"},{"name":"views"}],
-                         "rows":[["YT_SEARCH",5]]}
-                        """;
-            } else {
-                body = """
-                        {"columnHeaders":[{"name":"views"},{"name":"playlistViews"},{"name":"playlistStarts"}],
-                         "rows":[[20,7,3]]}
-                        """;
-            }
-            return Mono.just(ClientResponse.create(HttpStatus.OK)
-                    .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                    .body(body)
-                    .build());
-        };
-        YouTubeStudioReportsService service = new YouTubeStudioReportsService(
-                WebClient.builder().exchangeFunction(exchange).build(),
-                mock(YouTubeDataService.class),
-                mock(YouTubeReachReportingService.class));
-
-        Map<String, Object> result = service.playlistAnalytics(
-                "2026-10-01", "2026-10-15", "PLabcdefghijklmno01234567");
-
-        assertThat(requestUris).hasSize(3);
-        assertThat(requestUris).allSatisfy(uri -> {
-            assertThat(uri).contains("playlist");
-            assertThat(uri).contains("PLabcdefghijklmno01234567");
-        });
-        assertThat(result).containsEntry("overviewStatus", "AVAILABLE")
-                .containsEntry("dailyStatus", "AVAILABLE")
-                .containsEntry("trafficSourcesStatus", "AVAILABLE");
-        @SuppressWarnings("unchecked")
-        Map<String, Object> overview = (Map<String, Object>) result.get("overview");
-        assertThat(overview).containsEntry("views", 20).containsEntry("playlistViews", 7);
-    }
-
-    @Test
-    void rejectsMalformedPlaylistIdsBeforeCallingGoogle() {
-        YouTubeStudioReportsService service = new YouTubeStudioReportsService(
-                WebClient.builder().build(),
-                mock(YouTubeDataService.class),
-                mock(YouTubeReachReportingService.class));
-
-        org.assertj.core.api.Assertions.assertThatThrownBy(
-                () -> service.playlistAnalytics("2026-10-01", "2026-10-15", "https://not-an-id"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("playlistId");
-    }
-
-    @Test
-    void capabilitiesExplainStudioOnlyMetricsNotAvailableThroughOfficialApi() {
-        YouTubeStudioReportsService service = new YouTubeStudioReportsService(
-                WebClient.builder().build(),
-                mock(YouTubeDataService.class),
-                mock(YouTubeReachReportingService.class));
-
-        Map<String, Object> capabilities = service.capabilities();
-
-        @SuppressWarnings("unchecked")
-        Map<String, String> unsupported =
-                (Map<String, String>) capabilities.get("unsupportedOrNotOfficiallyExposed");
-        assertThat(unsupported).containsKeys(
-                "returningViewers",
-                "whenViewersAreOnYouTube",
-                "otherChannelsAudienceWatches",
-                "otherVideosAudienceWatches",
-                "uncoveredSearchDemand");
-    }
-
-    @Test
-    void calculatesRpmFromEstimatedRevenueAndVideoViews() {
-        AtomicInteger requests = new AtomicInteger();
-        ExchangeFunction exchange = request -> {
-            if (requests.incrementAndGet() == 1) {
-                return Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                        .body("""
-                                {"columnHeaders":[{"name":"video"},{"name":"estimatedRevenue"}],
-                                 "rows":[["video123",2.0]]}
-                                """)
-                        .build());
-            }
-            return Mono.just(ClientResponse.create(HttpStatus.OK)
-                    .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                    .body("""
-                            {"columnHeaders":[{"name":"video"},{"name":"views"}],
-                             "rows":[["video123",500]]}
-                            """)
-                    .build());
-        };
-        YouTubeStudioReportsService service = new YouTubeStudioReportsService(
-                WebClient.builder().exchangeFunction(exchange).build(),
-                mock(YouTubeDataService.class),
-                mock(YouTubeReachReportingService.class));
-
-        Map<String, Object> result = service.revenue("2026-10-01", "2026-10-15", null, 15);
-
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> rows = (List<Map<String, Object>>) result.get("metrics");
-        assertThat(result.get("available")).isEqualTo(true);
-        assertThat(rows).hasSize(1);
-        assertThat(rows.get(0)).containsEntry("estimatedRevenue", 2.0)
-                .containsEntry("rpm", 4.0);
-    }
 }
