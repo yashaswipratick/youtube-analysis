@@ -61,6 +61,34 @@ public class YouTubeDataService {
     }
 
     /**
+     * Returns the signed-in channel's ID, title, creation date and current subscriber count.
+     * The subscriber count is null when the channel hides it.
+     */
+    public Map<String, Object> getMyChannelSummary() {
+        Map<?, ?> response = youTubeWebClient.get()
+                .uri(YT_DATA_BASE + "/channels?part=snippet,statistics&mine=true")
+                .retrieve()
+                .bodyToMono(Map.class)
+                .block();
+        List<?> items = response == null ? null : (List<?>) response.get("items");
+        if (items == null || items.isEmpty()) {
+            throw new IllegalStateException("No YouTube channel found for the authenticated user.");
+        }
+        Map<?, ?> channel = (Map<?, ?>) items.get(0);
+        Map<?, ?> snippet = channel.get("snippet") instanceof Map<?, ?> s ? s : Map.of();
+        Map<?, ?> statistics = channel.get("statistics") instanceof Map<?, ?> s ? s : Map.of();
+        boolean hidden = Boolean.TRUE.equals(statistics.get("hiddenSubscriberCount"));
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("channelId", channel.get("id"));
+        summary.put("title", snippet.get("title"));
+        summary.put("publishedAt", snippet.get("publishedAt"));
+        summary.put("hiddenSubscriberCount", hidden);
+        Object count = statistics.get("subscriberCount");
+        summary.put("subscriberCount", hidden || count == null ? null : Long.parseLong(String.valueOf(count)));
+        return summary;
+    }
+
+    /**
      * Paginates through the uploads playlist and returns all video IDs.
      */
     public List<String> getAllVideoIds() {

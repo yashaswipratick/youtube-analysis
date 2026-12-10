@@ -82,6 +82,12 @@ public class YouTubeStudioReportsService {
         return result;
     }
 
+    /** Daily channel subscriber gains and losses, oldest first, keyed by "day". */
+    public List<Map<String, Object>> dailySubscriberChanges(String startDate, String endDate) {
+        DateWindow window = resolveWindow(startDate, endDate);
+        return rows(query(window, List.of("subscribersGained", "subscribersLost"), "day", null, "day", null));
+    }
+
     public Map<String, Object> topVideos(String startDate, String endDate, int limit) {
         return topVideos(startDate, endDate, limit, "views");
     }

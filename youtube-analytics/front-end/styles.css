@@ -65,3 +65,7 @@
 .subnav-tab{padding:8px 14px;border-radius:999px;border:1px solid var(--line);color:var(--muted);text-decoration:none;font-size:12px;transition:.15s}.subnav-tab:hover{color:var(--text);background:var(--panel2)}.subnav-tab.active{background:var(--redsoft);border-color:transparent;color:#ff7986;font-weight:700}
 .embed-frame{display:block;width:100%;height:calc(100vh - 205px);min-height:560px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
 @media(max-width:1180px){.subnav{padding:12px 23px 0}}
+/* 1M tracker */
+.goal-hero{padding:24px 26px}.goal-numbers{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:16px}.goal-current{font-size:44px;font-weight:800;letter-spacing:-1px}.goal-right{text-align:right}.goal-remaining{font-size:24px;font-weight:700;color:var(--muted)}
+.goal-track{height:14px;border-radius:999px;background:var(--panel2);overflow:hidden}.goal-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#ff5264,#ff8a5c)}
+.goal-scale{display:flex;justify-content:space-between;margin-top:9px;font-size:11px;color:var(--sub)}.projection-date{font-size:22px;font-weight:800;margin:6px 0 2px}

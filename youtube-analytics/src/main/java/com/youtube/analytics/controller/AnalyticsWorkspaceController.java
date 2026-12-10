@@ -1,5 +1,8 @@
 package com.youtube.analytics.controller;
 
+import com.youtube.analytics.service.growth.GrowthMilestoneService;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDate;
 import com.youtube.analytics.model.CreatorVideoAnalysisRequest;
 import com.youtube.analytics.model.TranscriptComparisonRequest;
 import com.youtube.analytics.service.TranscriptComparisonService;
@@ -26,6 +29,7 @@ import java.util.Map;
 public class AnalyticsWorkspaceController {
     private final AnalyticsWorkspaceService workspaceService;
     private final TranscriptComparisonService transcriptComparisonService;
+    private final GrowthMilestoneService growthMilestoneService;
 
     @GetMapping("/channel/mine")
     public ResponseEntity<Map<String, Object>> myChannel(
@@ -79,6 +83,14 @@ public class AnalyticsWorkspaceController {
             @RequestParam String seed,
             @RequestParam(required = false) Integer lastNDays) {
         return ResponseEntity.ok(workspaceService.keywords(seed, lastNDays));
+    }
+
+    /** Progress toward a subscriber goal (1M by default), with pace, projections and milestones. */
+    @GetMapping("/growth/milestone")
+    public ResponseEntity<Map<String, Object>> growthMilestone(
+            @RequestParam(required = false) Long goal,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate) {
+        return ResponseEntity.ok(growthMilestoneService.milestone(goal, targetDate));
     }
 
     @GetMapping("/benchmarks")
