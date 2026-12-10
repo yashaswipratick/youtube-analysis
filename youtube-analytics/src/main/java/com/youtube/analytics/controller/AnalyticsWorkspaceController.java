@@ -1,5 +1,8 @@
 package com.youtube.analytics.controller;
 
+import com.youtube.analytics.service.plan.WeeklyPlanService;
+import com.youtube.analytics.service.shorts.ShortsCoachService;
+import com.youtube.analytics.service.checkup.UploadCheckupService;
 import com.youtube.analytics.service.ideas.IdeaFinderService;
 import com.youtube.analytics.service.speaking.SpeakingCoachService;
 import com.youtube.analytics.service.growth.GrowthMilestoneService;
@@ -34,6 +37,9 @@ public class AnalyticsWorkspaceController {
     private final GrowthMilestoneService growthMilestoneService;
     private final SpeakingCoachService speakingCoachService;
     private final IdeaFinderService ideaFinderService;
+    private final UploadCheckupService uploadCheckupService;
+    private final ShortsCoachService shortsCoachService;
+    private final WeeklyPlanService weeklyPlanService;
 
     @GetMapping("/channel/mine")
     public ResponseEntity<Map<String, Object>> myChannel(
@@ -112,6 +118,25 @@ public class AnalyticsWorkspaceController {
             throw new IllegalArgumentException("transcript is too long (maximum 400,000 characters)");
         }
         return ResponseEntity.ok(speakingCoachService.analyze(videoId, transcript));
+    }
+
+    /** New-upload check-up: one upload against your earlier uploads at the same age. Defaults to the latest long-form video. */
+    @GetMapping("/video/checkup")
+    public ResponseEntity<Map<String, Object>> uploadCheckup(@RequestParam(required = false) String videoId) {
+        return ResponseEntity.ok(uploadCheckupService.checkup(videoId));
+    }
+
+    /** This week: a short plan from the tracker, the latest upload's check-up, Shorts Coach and recent publishing. */
+    @GetMapping("/week")
+    public ResponseEntity<Map<String, Object>> week(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate) {
+        return ResponseEntity.ok(weeklyPlanService.week(targetDate));
+    }
+
+    /** Shorts Coach: which Shorts turn viewers into subscribers, which lengths work, where viewers swipe away. */
+    @GetMapping("/shorts/coach")
+    public ResponseEntity<Map<String, Object>> shortsCoach() {
+        return ResponseEntity.ok(shortsCoachService.coach());
     }
 
     /** Idea finder: outliers on a topic, uncovered ideas, title patterns and follow-ups. */

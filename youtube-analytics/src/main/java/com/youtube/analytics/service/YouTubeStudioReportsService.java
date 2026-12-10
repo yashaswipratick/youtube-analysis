@@ -343,6 +343,31 @@ public class YouTubeStudioReportsService {
         return result;
     }
 
+    /** One video's totals between two dates (inclusive), for the new-upload check-up. Empty map when there is no data yet. */
+    public Map<String, Object> videoTotals(String videoId, LocalDate startDate, LocalDate endDate) {
+        AnalyticsRequestValidator.validateVideoId(videoId);
+        return firstRow(query(new DateWindow(startDate, endDate), List.of("views", "estimatedMinutesWatched", "averageViewDuration",
+                "averageViewPercentage", "subscribersGained", "likes", "comments", "shares"), null, "video==" + videoId, null, null));
+    }
+
+    /** Totals for many videos over one date range, one row per video (up to 200 videos per call). */
+    public List<Map<String, Object>> totalsByVideo(List<String> videoIds, LocalDate startDate, LocalDate endDate) {
+        if (videoIds.isEmpty()) return List.of();
+        if (videoIds.size() > 200) throw new IllegalArgumentException("At most 200 videos per call");
+        videoIds.forEach(AnalyticsRequestValidator::validateVideoId);
+        return rows(query(new DateWindow(startDate, endDate), List.of("views", "estimatedMinutesWatched", "averageViewDuration",
+                "averageViewPercentage", "subscribersGained", "likes", "comments", "shares"), "video",
+                "video==" + String.join(",", videoIds), "-views", 200));
+    }
+
+    /** Traffic source split across a set of videos over one date range. */
+    public List<Map<String, Object>> trafficSourcesForVideos(List<String> videoIds, LocalDate startDate, LocalDate endDate) {
+        if (videoIds.isEmpty()) return List.of();
+        videoIds.forEach(AnalyticsRequestValidator::validateVideoId);
+        return rows(query(new DateWindow(startDate, endDate), List.of("views"), "insightTrafficSourceType",
+                "video==" + String.join(",", videoIds), "-views", 50));
+    }
+
     public Map<String, Object> recentVideoBenchmarks(int limit) {
         if (limit < 1 || limit > 15) throw new IllegalArgumentException("limit must be between 1 and 15");
         LocalDate today = LocalDate.now(YOUTUBE_REPORTING_ZONE);

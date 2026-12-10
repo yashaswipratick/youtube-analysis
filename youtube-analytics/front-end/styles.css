@@ -76,3 +76,16 @@ tr.speaking-drop td{background:var(--redsoft)}.speaking-excerpt{max-width:420px;
 /* Idea finder */
 .idea-link{margin-left:auto;font-size:11px;color:var(--muted)}.idea-chips{display:flex;flex-wrap:wrap;gap:7px}.idea-chips .tag{text-transform:none;letter-spacing:0}
 tr.idea-underused td{background:rgba(242,178,80,.07)}.video-link{color:var(--text);text-decoration:none;font-weight:600}.video-link:hover{text-decoration:underline}
+/* New upload check-up */
+.checkup-pick{grid-column:span 2}.checkup-headline{margin:0 0 16px;padding:14px 18px;border-radius:14px;border:1px solid var(--line);background:var(--panel);font-weight:700;font-size:15px}
+.checkup-headline.good{border-color:rgba(61,214,140,.4);color:#7fe3b0}.checkup-headline.bad{border-color:rgba(255,95,109,.45);color:#ff9aa3}
+.insight-head .secondary-btn{margin-left:auto;padding:4px 10px;font-size:11px}
+.tag.danger{color:#ff9aa3;border-color:rgba(255,95,109,.45);background:rgba(255,95,109,.1)}
+tr.shorts-best td{background:rgba(61,214,140,.06)}
+.shorts-speaking{display:block;margin-top:6px;padding:3px 9px;font-size:11px}
+/* This week */
+.week-growth-row{display:grid;grid-template-columns:200px minmax(0,1fr) minmax(0,1.3fr);gap:28px;align-items:center}.week-big{font-size:34px;font-weight:800;letter-spacing:-.02em;margin:4px 0}
+.week-pace{font-size:13px;line-height:1.55;color:var(--muted)}.week-pace b{color:var(--text)}.week-link{display:inline-block;margin-left:auto;font-size:12px;color:var(--muted);text-decoration:none}.week-pace .week-link{display:block;margin-top:6px}.week-link:hover{color:var(--text)}
+.week-grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.week-actions{list-style:none;margin:0;padding:0;display:grid;gap:12px}.week-actions .insight small{display:block;margin:6px 0 10px}
+.week-num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;font-size:12px;font-weight:800}.week-actions .tag{margin-left:auto}
+@media(max-width:1180px){.week-growth-row{grid-template-columns:1fr}.week-grid{grid-template-columns:1fr}}

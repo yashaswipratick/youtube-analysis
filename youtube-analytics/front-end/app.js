@@ -16,7 +16,10 @@
   // embeds an existing page, or shows a planned screen. Hidden tabs are reachable from
   // in-page buttons but not listed in the tab bar.
   const SECTIONS = [
+    { id:"week", label:"This week", glyph:"★", blurb:"Your plan for the next 7 days", tabs:[
+      { id:"plan", label:"This week", view:"week", mode:"all" } ]},
     { id:"video", label:"Video Doctor", glyph:"▷", blurb:"Improve one video at a time", tabs:[
+      { id:"checkup", label:"New upload check-up", view:"checkup", mode:"all" },
       { id:"deep-dive", label:"Deep-dive", view:"video", mode:"all" },
       { id:"story-report", label:"Story coach report", frame:COACH+"videos" } ]},
     { id:"growth", label:"Growth", glyph:"↗", blurb:"Channel growth and performance", tabs:[
@@ -29,6 +32,7 @@
       { id:"reports", label:"Period reports", view:"reports", mode:"all" },
       { id:"progress", label:"My progress", frame:COACH+"progress" } ]},
     { id:"shorts", label:"Shorts Lab", glyph:"▶", blurb:"Shorts improvement", tabs:[
+      { id:"coach", label:"Shorts coach", view:"shortscoach", mode:"shorts" },
       { id:"overview", label:"Overview", view:"overview", mode:"shorts" },
       { id:"library", label:"Library", view:"library", mode:"shorts" },
       { id:"performance", label:"Performance", view:"compare", mode:"shorts" },
@@ -45,7 +49,7 @@
       { id:"similar", label:"Similar videos", view:"benchmark", mode:"all" },
       { id:"competitor", label:"Video vs competitor", view:"competitor", mode:"all" } ]}
   ];
-  const DEFAULT_ROUTE = "#/growth/milestone";
+  const DEFAULT_ROUTE = "#/week/plan";
   let route = { section:SECTIONS[1], tab:SECTIONS[1].tabs[0] };
   const API = "/api/youtube-analytics/v1";
   const OAUTH_LOGIN_URL = API_ORIGIN + API + "/oauth/start";
@@ -120,6 +124,73 @@
     document.title=route.section.label+" — Signal";
   }
   function renderFrame(tab){app.innerHTML=`<iframe class="embed-frame" src="${esc(tab.frame)}" title="${esc(route.section.label+" — "+tab.label)}"></iframe><div class="small-note">Embedded workspace · <a href="${esc(tab.frame.replace(/[?&]embedded=1/,"").replace("?&","?"))}" target="_blank" rel="noopener">open in its own tab ↗</a></div>`;}
+  // ---- This week ------------------------------------------------------------------
+  const SPEAKING_KEY="signal-last-speaking";
+  async function loadWeek(){
+    app.innerHTML=heading("This week","Your plan for the next 7 days, from your latest upload, your Shorts, your publishing rhythm and your pace to 1M.",false)+`<div id="week-plan"><div class="loading"><span class="spinner"></span><p>Building your plan from your channel data… this takes 10–20 seconds.</p></div></div>`;
+    const target=document.getElementById("week-plan");
+    const d=await api(WORKSPACE+"/week",{targetDate:savedTargetDate()});
+    const g=d.growth,acts=rows(d.actions),latest=d.latestUpload,pub=d.publishing;
+    let speaking=null;try{speaking=JSON.parse(localStorage.getItem(SPEAKING_KEY)||"null");}catch{}
+    const growthPanel=g?`<section class="panel full week-growth"><div class="week-growth-row"><div><div class="metric-label">Subscribers</div><div class="week-big">${fmt(g.currentSubscribers)}</div><div class="video-meta">${n(g.netLast28Days)===null?"":(g.netLast28Days>=0?"+":"")+fmt(g.netLast28Days)+" in the last 28 days"}</div></div><div class="week-progress">${progressBar(g.progressPercent)}<div class="video-meta">${esc(fmtDec(g.progressPercent,2))}% of the way to ${esc(compact(g.goal))}</div></div><div class="week-pace">${g.targetDate?(g.onTrack?`<span class="tag success">ON TRACK</span> for ${esc(compact(g.goal))} by ${esc(niceDate(g.targetDate))}`:`To reach ${esc(compact(g.goal))} by ${esc(niceDate(g.targetDate))} you need about <b>${esc(fmt(Math.round(g.requiredNetPerDay)))}</b> subscribers a day${n(g.paceMultipleNeeded)!==null?`, ${esc(fmtDec(g.paceMultipleNeeded,1))}× your current pace`:""}.`):""}<a class="week-link" href="#/growth/milestone">Open 1M tracker →</a></div></div></section>`:"";
+    const latestCard=latest&&latest.video?`<div class="insight"><div class="insight-head"><i class="severity ${latest.verdict==="STRONG"?"low":latest.verdict==="WEAK"?"high":""}"></i><span class="insight-title">Latest upload${latest.ageDays?" · day "+esc(latest.ageDays):""}</span><a class="week-link" href="#/video/checkup">Check-up →</a></div><p><b>${esc(latest.video.title)}</b></p><small>${esc(latest.headline||"")}</small></div>`:"";
+    const speakingCard=`<div class="insight"><div class="insight-head"><i class="severity ${speaking?"":"low"}"></i><span class="insight-title">Speaking focus${speaking?" · from "+esc(speaking.on):""}</span><a class="week-link" href="#/speaking/analyze">Speaking Coach →</a></div>${speaking?`<p><b>${esc(speaking.title)}</b></p><small>${esc(speaking.recommendation||"No major issue found.")}</small>`:`<p>Run Speaking Coach on your latest video to get one speaking habit to work on this week.</p>`}</div>`;
+    const pubCard=pub?`<div class="insight"><div class="insight-head"><i class="severity"></i><span class="insight-title">Last 7 days</span></div><p><b>${fmt(pub.longFormLast7Days)} long-form · ${fmt(pub.shortsLast7Days)} Short${pub.shortsLast7Days===1?"":"s"}</b></p><small>A steady rhythm (for example 1 long video and 3 Shorts a week) beats bursts.</small></div>`:"";
+    target.innerHTML=growthPanel+
+      `<div class="panel-grid week-grid">${panel("Do this week","Most important first. Each links to the page with the details.",acts.length?`<ol class="week-actions">${acts.map((a,i)=>`<li class="insight"><div class="insight-head"><span class="week-num">${i+1}</span><span class="insight-title">${esc(a.title)}</span><span class="tag ${a.priority==="HIGH"?"danger":a.priority==="MEDIUM"?"warning":""}">${esc(a.priority)}</span></div><small>${esc(a.detail)}</small><div><button class="secondary-btn week-go" type="button" data-link="${esc(a.link)}" data-video="${esc(a.videoId||"")}">Open →</button></div></li>`).join("")}</ol>`:empty("Nothing urgent this week. Keep your publishing rhythm and check your next upload after 2–3 days."))}${panel("At a glance","",`<div class="insight-list">${latestCard}${pubCard}${speakingCard}</div>`)}</div>`+
+      (rows(d.unavailable).length?`<div class="small-note">Could not load: ${rows(d.unavailable).map(esc).join(", ")}. The plan leaves those parts out.</div>`:"");
+    target.querySelectorAll(".week-go").forEach(b=>b.addEventListener("click",()=>{if(b.dataset.video)state.videoId=b.dataset.video;go(b.dataset.link);}));
+  }
+  // ---- New upload check-up ------------------------------------------------------
+  const TRAFFIC_NAMES={BROWSE:"Home and browse",RELATED_VIDEO:"Suggested videos",YT_SEARCH:"Search",SHORTS:"Shorts feed",EXT_URL:"External sites and apps",YT_CHANNEL:"Channel page",NOTIFICATION:"Notifications",PLAYLIST:"Playlists",SUBSCRIBER:"Subscriptions feed",END_SCREEN:"End screens",NO_LINK_OTHER:"Direct or unknown",YT_OTHER_PAGE:"Other pages",HASHTAGS:"Hashtag pages",SOUND_PAGE:"Sound pages",ANNOTATION:"Cards and annotations",CAMPAIGN_CARD:"Campaign cards",LIVE_REDIRECT:"Live redirect",VIDEO_REMIXES:"Remixes"};
+  const VERDICT_TAG={STRONG:["success","STRONG"],TYPICAL:["","TYPICAL"],WEAK:["danger","WEAK"]};
+  function verdictTag(v){if(!v)return `<span class="tag" title="Not enough data">—</span>`;const [cls,label]=VERDICT_TAG[v]||["",v];return `<span class="tag ${cls}">${label}</span>`;}
+  function ctrText(v){return n(v)===null?"—":fmtDec(v<=1?v*100:v,1)+"%";}
+  function checkupValue(m,field){const v=m[field];if(n(v)===null)return "—";if(m.key==="clickThroughRate")return ctrText(v);if(m.key==="averageViewPercentage")return fmtDec(v,1)+"%";if(m.key==="averageViewDuration")return clock(v);if(m.key.endsWith("Per1000Views"))return fmtDec(v,1);return fmt(Math.round(v));}
+  async function loadCheckup(videoId){
+    if(!videoId)app.innerHTML=heading("New upload check-up","How your latest upload is doing against your own earlier uploads at the same age, and what to fix.",false)+`<div id="checkup-result"><div class="loading"><span class="spinner"></span><p>Comparing with your earlier uploads…</p></div></div>`;
+    const target=document.getElementById("checkup-result");
+    if(videoId)target.innerHTML=`<div class="loading"><span class="spinner"></span><p>Comparing with your earlier uploads…</p></div>`;
+    let d;try{d=await api(WORKSPACE+"/video/checkup",videoId?{videoId}:{});}catch(err){target.innerHTML=errorBlock(err,"checkup");return;}
+    const v=obj(d.video),uploads=rows(d.recentUploads);
+    const picker=`<section class="panel full"><form id="checkup-form" class="form-grid"><div class="field checkup-pick"><label for="checkup-video">Upload</label><select id="checkup-video">${uploads.map(u=>`<option value="${esc(u.videoId)}" ${u.videoId===v.videoId?"selected":""}>${esc(u.publishedOn)} · ${u.format==="SHORT"?"Short":"Long"} · ${esc(u.title)}</option>`).join("")}</select></div><button class="primary-btn">Check this upload</button></form></section>`;
+    const head=`<div class="profile-head"><img class="video-thumb" src="https://i.ytimg.com/vi/${encodeURIComponent(v.videoId)}/mqdefault.jpg" alt=""><div><div class="profile-title">${esc(v.title)}</div><div class="profile-sub">Published ${esc(v.publishedOn)} · ${v.format==="SHORT"?"Short":"Long-form"} · ${esc(clock(v.durationSeconds||0))}</div></div>${d.window?`<span class="tag">DAY ${esc(d.window.ageDays)} OF 28</span>`:""}</div>`;
+    const bind=()=>document.getElementById("checkup-form").addEventListener("submit",e=>{e.preventDefault();loadCheckup(document.getElementById("checkup-video").value);});
+    if(d.status!=="READY"){target.innerHTML=picker+head+note(d.message||"Not enough data yet.","warning");bind();return;}
+    const metrics=rows(d.metrics),by=Object.fromEntries(metrics.map(m=>[m.key,m])),ov=obj(d.overall),diag=rows(d.diagnosis),traffic=rows(d.trafficSources);
+    const vs=m=>!m||n(m.ratio)===null?"No comparison yet":fmtDec(m.ratio,2)+"× your usual"+(m.rank?` · #${m.rank} of ${m.rankOf}`:"");
+    const card=(label,m,icon)=>kpi(label,m?checkupValue(m,"value"):"—",vs(m),icon,m&&m.verdict==="STRONG"?"positive":"");
+    target.innerHTML=picker+head+
+      (d.comparable?`<div class="checkup-headline ${ov.verdict==="STRONG"?"good":ov.verdict==="WEAK"?"bad":""}">${esc(ov.headline||"")}</div>`:"")+
+      `<div class="metric-grid">${card("Views",by.views,"◉")}${card("Click-through rate",by.clickThroughRate,"◎")}${card("Average % viewed",by.averageViewPercentage,"◷")}${card("Subscribers per 1K views",by.subscribersPer1000Views,"↗")}</div>`+
+      panel("What to do","Where this upload is losing compared with your usual, most important first",`<div class="insight-list">${diag.map(x=>`<div class="insight"><div class="insight-head"><i class="severity ${x.priority==="HIGH"?"high":x.priority==="LOW"?"low":""}"></i><span class="insight-title">${esc(human(x.area))} · ${esc(x.priority)}</span>${x.area==="RETENTION"?`<button class="secondary-btn checkup-speaking" type="button">Open in Speaking Coach</button>`:""}</div><p><b>${esc(x.finding)}</b></p><small>${esc(x.action)}</small></div>`).join("")}</div>`)+
+      `<div class="panel-grid">${panel("Against your usual","Your median over the same days since publishing",table([{label:"Measure"},{label:"This video",numeric:true},{label:"Your usual",numeric:true},{label:"Rank",numeric:true},{label:""}],metrics,m=>`<tr><td>${esc(m.label)}</td><td class="numeric">${esc(checkupValue(m,"value"))}</td><td class="numeric">${esc(checkupValue(m,"yourMedian"))}</td><td class="numeric">${m.rank?esc("#"+m.rank+" of "+m.rankOf):"—"}</td><td>${verdictTag(m.verdict)}</td></tr>`))}${panel("Where the views came from","Traffic sources over the same days",traffic.length?bars(traffic.map(r=>({...r,name:TRAFFIC_NAMES[r.source]||human(r.source)})),"name","views",fmt,8):empty("No traffic source data yet."))}</div>`+
+      `<section class="panel full"><div class="panel-head"><div><h2 class="panel-title">Compared with</h2><div class="panel-subtitle">Your earlier uploads in this format, measured over their first ${esc(d.ageDays)} day${d.ageDays===1?"":"s"}</div></div></div>${table([{label:"Video"},{label:"Views",numeric:true},{label:"Avg % viewed",numeric:true},{label:"Subscribers",numeric:true},{label:"Click-through",numeric:true}],rows(d.peers),p=>`<tr><td>${esc(p.title)}</td><td class="numeric">${fmt(p.views)}</td><td class="numeric">${n(p.averageViewPercentage)===null?"—":esc(fmtDec(p.averageViewPercentage,1)+"%")}</td><td class="numeric">${fmt(p.subscribersGained)}</td><td class="numeric">${esc(ctrText(p.clickThroughRate))}</td></tr>`)}</section>`+
+      `<div class="small-note">${rows(d.notes).map(esc).join("<br>")}</div>`;
+    bind();
+    target.querySelectorAll(".checkup-speaking").forEach(b=>b.addEventListener("click",()=>{state.videoId=v.videoId;state.autoLoadSpeaking=true;go("#/speaking/analyze");}));
+  }
+  // ---- Shorts coach ---------------------------------------------------------------
+  function shortDay(s){return new Date(s+"T00:00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short"});}
+  async function loadShortsCoach(){
+    app.innerHTML=heading("Shorts coach","Which of your Shorts turn viewers into subscribers, which lengths work, and where viewers swipe away.",false)+`<div id="shorts-coach"><div class="loading"><span class="spinner"></span><p>Reading your Shorts…</p></div></div>`;
+    const target=document.getElementById("shorts-coach");
+    const d=await api(WORKSPACE+"/shorts/coach");
+    if(d.status!=="READY"){target.innerHTML=note(d.message||"No Shorts to analyze yet.","warning");return;}
+    const s=obj(d.summary),recs=rows(d.recommendations),lengths=rows(d.lengths),traffic=rows(d.trafficSources);
+    const watch=id=>`https://www.youtube.com/shorts/${encodeURIComponent(id)}`;
+    const title=x=>`<a class="video-link" href="${esc(watch(x.videoId))}" target="_blank" rel="noreferrer">${esc(x.title)}</a><div class="video-meta">${esc(x.publishedOn)} · ${esc(x.durationSeconds)}s</div>`;
+    const avp=v=>n(v)===null?"—":fmtDec(v,0)+"%";
+    // Compact: four columns fit a half-width panel. Loops show as ↻ next to % viewed.
+    const shortTable=(list,extra)=>table([{label:"Short"},{label:"Views",numeric:true},{label:"% viewed",numeric:true},{label:"Subs / 1K",numeric:true}],list,x=>`<tr><td>${title(x)}${extra?`<button class="secondary-btn shorts-speaking" type="button" data-id="${esc(x.videoId)}">Check my speaking ↗</button>`:""}</td><td class="numeric">${fmt(x.views)}</td><td class="numeric">${esc(avp(x.averageViewPercentage))}${x.loops?' <span title="Watched more than once on average">↻</span>':""}</td><td class="numeric" title="${esc(fmt(x.subscribersGained))} subscribers">${esc(fmtDec(x.subscribersPer1000Views,1))}</td></tr>`);
+    target.innerHTML=`<div class="metric-grid">${kpi("Shorts analyzed",fmt(s.shorts),fmt(s.shortsRanked)+" with 100+ views are ranked","▶")}${kpi("Typical % viewed",avp(s.medianAverageViewPercentage),n(s.loopingPercent)===null?"Median across ranked Shorts":fmtDec(s.loopingPercent,0)+"% of Shorts loop (over 100%)","◷",n(s.medianAverageViewPercentage)!==null&&s.medianAverageViewPercentage>=80?"positive":"")}${kpi("Subs per 1K views",n(s.medianSubscribersPer1000Views)===null?"—":fmtDec(s.medianSubscribersPer1000Views,1),"Median Short · the number that grows your channel","↗")}${kpi("Subscribers from Shorts",fmt(s.subscribersGained),fmt(s.views)+" views in total","◉")}</div>`+
+      panel("What to do","Most important first",`<div class="insight-list">${recs.map(x=>`<div class="insight"><div class="insight-head"><i class="severity ${x.priority==="HIGH"?"high":x.priority==="LOW"?"low":""}"></i><span class="insight-title">${esc(human(x.area))} · ${esc(x.priority)}</span></div><p><b>${esc(x.finding)}</b></p><small>${esc(x.action)}</small></div>`).join("")}</div>`)+
+      `<div class="panel-grid">${panel("Best at winning subscribers","Subscribers per 1,000 views: make more like these",shortTable(rows(d.bestConverters)))}${panel("Most viewed","Views alone; compare their subscribers per 1K. ↻ = loops",shortTable(rows(d.mostViewed)))}</div>`+
+      `<div class="panel-grid">${panel("Which lengths work","Median per length, ranked Shorts only. Best needs 3+ Shorts.",table([{label:"Length"},{label:"Shorts",numeric:true},{label:"Views",numeric:true},{label:"% viewed",numeric:true},{label:"Subs / 1K",numeric:true}],lengths,b=>`<tr class="${b.best?"shorts-best":""}"><td>${esc(b.label)}${b.best?' <span class="tag success">BEST</span>':""}</td><td class="numeric">${fmt(b.shorts)}</td><td class="numeric">${fmt(Math.round(b.medianViews))}</td><td class="numeric">${esc(avp(b.medianAverageViewPercentage))}</td><td class="numeric">${esc(fmtDec(b.medianSubscribersPer1000Views,1))}</td></tr>`))}${panel("Where Shorts views come from","Last 90 days, all analyzed Shorts",traffic.length?bars(traffic.map(r=>({...r,name:TRAFFIC_NAMES[r.source]||human(r.source)})),"name","views",fmt,6):empty("No traffic source data yet."))}</div>`+
+      `<div class="panel-grid">${panel("Where viewers swipe away","Lowest % viewed: rework the first 2 seconds of these",shortTable(rows(d.earlySwipes),true))}${panel("Shorts per week","Last 8 weeks",bars(rows(d.cadence).map(w=>({...w,name:shortDay(w.weekStart)+" – "+shortDay(w.weekEnd)})),"name","shorts",fmt,8))}</div>`+
+      `<div class="small-note">${rows(d.notes).map(esc).join("<br>")}</div>`;
+    target.querySelectorAll(".shorts-speaking").forEach(b=>b.addEventListener("click",()=>{state.videoId=b.dataset.id;state.autoLoadSpeaking=true;go("#/speaking/analyze");}));
+  }
   // ---- Idea finder -------------------------------------------------------------
   const IDEA_TOPIC_KEY="signal-idea-topic";
   const IDEA_TYPES={PROVEN_IN_NICHE:["Proven in your niche","high"],SEARCH_DEMAND:["People search for it",""],FOLLOW_UP:["Build on your winner","low"]};
@@ -148,12 +219,14 @@
     app.innerHTML=heading("Speaking Coach","See how you narrate: pace, filler words, your opening, and where viewers leave while you are talking.",false)+
       `<section class="panel full"><form id="speaking-form" class="form-grid"><div class="field"><label for="speaking-video">Your video ID</label><input id="speaking-video" placeholder="11-character video ID" value="${esc(state.videoId)}" required></div><button class="primary-btn">Analyze narration</button><details class="field speaking-paste"><summary>No captions on YouTube? Paste the transcript instead</summary><textarea id="speaking-transcript" rows="6" placeholder="Paste SRT or VTT captions, lines like [01:23] text, or plain text (plain text cannot measure pace or the opening)."></textarea></details></form></section><div id="speaking-result">${empty("Enter one of your video IDs. Captions are read from YouTube when the video has them, and lined up with its audience retention curve.")}</div>`;
     document.getElementById("speaking-form").addEventListener("submit",e=>{e.preventDefault();state.videoId=document.getElementById("speaking-video").value.trim();loadSpeaking(state.videoId,document.getElementById("speaking-transcript").value).catch(err=>{document.getElementById("speaking-result").innerHTML=errorBlock(err,"speaking");});});
+    if(state.autoLoadSpeaking&&state.videoId){state.autoLoadSpeaking=false;loadSpeaking(state.videoId).catch(err=>{document.getElementById("speaking-result").innerHTML=errorBlock(err,"speaking");});}
   }
   async function loadSpeaking(id,transcript){
     const target=document.getElementById("speaking-result");
     target.innerHTML=`<div class="loading"><span class="spinner"></span><p>Reading captions and retention…</p></div>`;
     const path=WORKSPACE+"/speaking/"+encodeURIComponent(id);
     const d=transcript&&transcript.trim()?await apiPost(path,{transcript}):await api(path);
+    try{const top=rows(d.recommendations).find(r=>r.priority==="HIGH")||rows(d.recommendations)[0];localStorage.setItem(SPEAKING_KEY,JSON.stringify({videoId:id,title:d.video?.title||id,on:new Date().toISOString().slice(0,10),area:top?.area,recommendation:top?.recommendation}));}catch{}
     const s=obj(d.summary),f=obj(d.fillers),h=obj(d.hook),secs=rows(d.sections),recs=rows(d.recommendations);
     const verdict={SLOW:"Slow · aim for 130–160",FAST:"Fast · slow down on key lines",COMFORTABLE:"Comfortable pace"}[s.paceVerdict]||"Needs timestamps";
     const mention=h.firstTitleMention,otherScript=h.titleCheck==="DIFFERENT_SCRIPT",open=rows(d.opening),sl=obj(d.soundLabels);
@@ -175,7 +248,7 @@
     await dispatchView(route.tab.view);
     if(route.tab.view==="video"&&state.autoLoadVideo&&state.videoId){state.autoLoadVideo=false;await loadVideo(state.videoId).catch(showViewError);}
   }
-  async function dispatchView(view=state.view){if(!state.user){notify("Connect your Google account first to load channel and video analytics.");return;}setHeader(view);try{if(view==="milestone")return await loadMilestone();if(view==="speaking")return renderSpeakingForm();if(view==="ideafinder")return renderIdeaFinder();if(view==="overview")return DASHBOARD_MODE==="all"?await loadOverview():await loadFormatOverview();if(view==="library")return await loadFormatLibrary();if(view==="channel")return await loadChannel();if(view==="video")return await renderVideoForm();if(view==="compare")return DASHBOARD_MODE==="all"?await renderCompareForm():await renderFormatComparison();if(view==="keywords")return await renderKeywordForm();if(view==="benchmark")return await renderBenchmarkForm();if(view==="reports")return await renderReportsForm();if(view==="competitor")return await renderCompetitorForm();}catch(e){app.innerHTML=heading(pageTitle(),"The report could not be loaded.")+errorBlock(e,view);}}
+  async function dispatchView(view=state.view){if(!state.user){notify("Connect your Google account first to load channel and video analytics.");return;}setHeader(view);try{if(view==="milestone")return await loadMilestone();if(view==="speaking")return renderSpeakingForm();if(view==="ideafinder")return renderIdeaFinder();if(view==="checkup")return await loadCheckup();if(view==="week")return await loadWeek();if(view==="shortscoach")return await loadShortsCoach();if(view==="overview")return DASHBOARD_MODE==="all"?await loadOverview():await loadFormatOverview();if(view==="library")return await loadFormatLibrary();if(view==="channel")return await loadChannel();if(view==="video")return await renderVideoForm();if(view==="compare")return DASHBOARD_MODE==="all"?await renderCompareForm():await renderFormatComparison();if(view==="keywords")return await renderKeywordForm();if(view==="benchmark")return await renderBenchmarkForm();if(view==="reports")return await renderReportsForm();if(view==="competitor")return await renderCompetitorForm();}catch(e){app.innerHTML=heading(pageTitle(),"The report could not be loaded.")+errorBlock(e,view);}}
   async function loadOverview(){loading("Loading channel overview…");const data=await api(WORKSPACE+"/channel/mine",{lastNDays:state.days});const m=obj(data.overview?.metrics);const stat=obj(data.statistics);const access=data.accessLevel==="FULL_ANALYTICS";const revenue=obj(m.revenue||data.overview?.revenue);const rev=first(revenue.estimatedRevenue,revenue.metrics?.estimatedRevenue);const top=uploadRows(data.topVideos);const weekly=data.publishingConsistency;const trows=rows(obj(data.trafficSources).rows);const formats=rows(obj(data.formats).rows);const recent=rows(data.recentVideos).slice(0,7);
     app.innerHTML=heading("Your channel, in focus","A decision-oriented snapshot of publishing, discovery and audience response. Use the reporting range to compare performance consistently.")+
       `<div class="profile-head">${data.thumbnailUrl?`<img class="channel-avatar" src="${esc(data.thumbnailUrl)}" alt="">`:`<div class="channel-avatar"></div>`}<div><div class="profile-title">${esc(data.title||"Your YouTube channel")}</div><div class="profile-sub">${esc(data.customUrl||data.channelId||"Authorized channel")} · ${access?"Full analytics access":"Public data only"}</div></div><div class="profile-actions"><span class="tag ${access?"success":"warning"}">${access?"OWNED CHANNEL":"PUBLIC ONLY"}</span><button class="secondary-btn" data-view="channel">Channel details ↗</button></div></div>`+

@@ -16,13 +16,14 @@ python3 -m http.server 3000 --bind 127.0.0.1 --directory front-end
 
 Open `http://localhost:3000/`. The UI calls the backend base URL from `front-end/config.js` (`apiBaseUrl`, default `http://localhost:8080`) with credentials for its OAuth session. The direct backend OAuth URL is `http://localhost:8080/oauth2/authorization/google`; after sign-in it ends at the backend OAuth success JSON response. A login initiated from the UI returns to the UI after authentication.
 
-The UI is a single page with six sections, one per focus area, selected from the sidebar; each section's tabs are hash routes:
+The UI is a single page that opens on **This week** (a plan built from the other pages), followed by six sections, one per focus area, selected from the sidebar; each section's tabs are hash routes:
 
 | Section | Tabs | Built from |
 | --- | --- | --- |
-| **Video Doctor** (`#/video`) | Deep-dive, Story coach report | Workspace video analysis (retention, discovery, CTR, recommendations); Creator Coach report |
+| **This week** (`#/week`, start page) | This week | `GET /analytics/workspace/week?targetDate=`: one plan from the 1M tracker, the latest upload's check-up, Shorts coach, the last 7 days of publishing and your best recent video; the latest Speaking Coach focus is kept in the browser |
+| **Video Doctor** (`#/video`) | New upload check-up, Deep-dive, Story coach report | `GET /analytics/workspace/video/checkup?videoId=`: an upload against your earlier uploads of the same format at the same age, diagnosed as packaging, retention, reach or conversion; workspace video analysis; Creator Coach report |
 | **Growth** (`#/growth`) | 1M tracker, Overview, Channel, Long-form, Period reports, My progress | `GET /analytics/workspace/growth/milestone` (pace, projections, target date, milestones); workspace channel/reports; Creator Coach progress |
-| **Shorts Lab** (`#/shorts`) | Overview, Library, Performance, Shorts vs long-form | Shorts-only views and the format comparison |
+| **Shorts Lab** (`#/shorts`) | Shorts coach, Overview, Library, Performance, Shorts vs long-form | `GET /analytics/workspace/shorts/coach`: Shorts ranked by subscribers per 1,000 views, length buckets, loops, early swipes, weekly cadence and traffic sources; Shorts-only views and the format comparison |
 | **Speaking Coach** (`#/speaking`) | Analyze a video | `GET`/`POST /analytics/workspace/speaking/{videoId}`: pace, filler words, opening 30 seconds, section-by-section retention drops, repeated phrases, silences |
 | **Studio** (`#/studio`) | VlogScript Studio, Next video planner, My style | VlogScript Studio; Creator Coach planner and style |
 | **Ideas** (`#/ideas`) | Idea finder, Keyword lab, Similar videos, Video vs competitor | `GET /analytics/workspace/ideas?topic=&format=`: outlier videos (views ≥ 2× channel subscribers), coverage against your titles, title patterns, search suggestions, follow-ups; keyword, benchmark and competitor tools |
