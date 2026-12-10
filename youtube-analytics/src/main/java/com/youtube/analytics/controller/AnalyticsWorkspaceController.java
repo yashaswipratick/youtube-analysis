@@ -1,5 +1,6 @@
 package com.youtube.analytics.controller;
 
+import com.youtube.analytics.service.speaking.SpeakingCoachService;
 import com.youtube.analytics.service.growth.GrowthMilestoneService;
 import org.springframework.format.annotation.DateTimeFormat;
 import java.time.LocalDate;
@@ -30,6 +31,7 @@ public class AnalyticsWorkspaceController {
     private final AnalyticsWorkspaceService workspaceService;
     private final TranscriptComparisonService transcriptComparisonService;
     private final GrowthMilestoneService growthMilestoneService;
+    private final SpeakingCoachService speakingCoachService;
 
     @GetMapping("/channel/mine")
     public ResponseEntity<Map<String, Object>> myChannel(
@@ -91,6 +93,23 @@ public class AnalyticsWorkspaceController {
             @RequestParam(required = false) Long goal,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate) {
         return ResponseEntity.ok(growthMilestoneService.milestone(goal, targetDate));
+    }
+
+    /** Speaking Coach analysis of a video's narration, using its own captions. */
+    @GetMapping("/speaking/{videoId}")
+    public ResponseEntity<Map<String, Object>> speaking(@PathVariable String videoId) {
+        return ResponseEntity.ok(speakingCoachService.analyze(videoId, null));
+    }
+
+    /** Speaking Coach analysis using a pasted transcript (SRT, VTT, "[mm:ss] text" lines or plain text). */
+    @PostMapping("/speaking/{videoId}")
+    public ResponseEntity<Map<String, Object>> speakingWithTranscript(
+            @PathVariable String videoId, @RequestBody Map<String, String> body) {
+        String transcript = body == null ? null : body.get("transcript");
+        if (transcript != null && transcript.length() > 400_000) {
+            throw new IllegalArgumentException("transcript is too long (maximum 400,000 characters)");
+        }
+        return ResponseEntity.ok(speakingCoachService.analyze(videoId, transcript));
     }
 
     @GetMapping("/benchmarks")
