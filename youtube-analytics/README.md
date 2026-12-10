@@ -80,11 +80,13 @@ To change the backend port, start it with `SERVER_PORT=8090 mvn spring-boot:run`
 | Section | Tabs | Built from |
 | --- | --- | --- |
 | **Video Doctor** (`#/video`) | Deep-dive, Story coach report | Workspace video analysis (retention, discovery, CTR, recommendations); Creator Coach report |
-| **Growth** (`#/growth`) | Overview, Channel, Long-form, Period reports, My progress | Workspace channel/reports; long-form library and performance; Creator Coach progress |
+| **Growth** (`#/growth`) | 1M tracker, Overview, Channel, Long-form, Period reports, My progress | `GET /analytics/workspace/growth/milestone` (pace, projections, target date, milestones); workspace channel/reports; Creator Coach progress |
 | **Shorts Lab** (`#/shorts`) | Overview, Library, Performance, Shorts vs long-form | Shorts-only views and the format comparison |
-| **Speaking Coach** (`#/speaking`) | Overview | Planned (step 3); links to the existing transcript tools |
+| **Speaking Coach** (`#/speaking`) | Analyze a video | `GET`/`POST /analytics/workspace/speaking/{videoId}`: pace, filler words, opening 30 seconds, section-by-section retention drops, repeated phrases, silences |
 | **Studio** (`#/studio`) | VlogScript Studio, Next video planner, My style | VlogScript Studio; Creator Coach planner and style |
-| **Ideas** (`#/ideas`) | Keyword lab, Similar videos, Video vs competitor | Keyword, benchmark and competitor transcript tools |
+| **Ideas** (`#/ideas`) | Idea finder, Keyword lab, Similar videos, Video vs competitor | `GET /analytics/workspace/ideas?topic=&format=`: outlier videos (views ≥ 2× channel subscribers), coverage against your titles, title patterns, search suggestions, follow-ups; keyword, benchmark and competitor tools |
+
+The 1M tracker, Speaking Coach and Idea finder keep their calculations in pure classes (`GrowthMilestoneCalculator`, `SpeechAnalyzer`, `IdeaScorer`) with unit tests. Speaking Coach reads captions only for your own videos (YouTube's captions API restriction) and measures words and timestamps, not tone or energy; a transcript can be pasted instead. Each Idea finder run uses about 104 of the default 10,000 daily YouTube Data API quota units.
 
 Creator Coach (`creator-coach.html`) and VlogScript Studio (`vlogscript-studio/`) are embedded in their tabs and can still be opened on their own. Clicking any video title opens it in Video Doctor. Shorts are identified by duration (180 seconds or less), an approximation rather than YouTube's Shorts-tab classification, and Shorts and long-form are compared only within their own format.
 

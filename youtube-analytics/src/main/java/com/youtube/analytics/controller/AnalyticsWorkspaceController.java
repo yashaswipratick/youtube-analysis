@@ -1,5 +1,6 @@
 package com.youtube.analytics.controller;
 
+import com.youtube.analytics.service.ideas.IdeaFinderService;
 import com.youtube.analytics.service.speaking.SpeakingCoachService;
 import com.youtube.analytics.service.growth.GrowthMilestoneService;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -32,6 +33,7 @@ public class AnalyticsWorkspaceController {
     private final TranscriptComparisonService transcriptComparisonService;
     private final GrowthMilestoneService growthMilestoneService;
     private final SpeakingCoachService speakingCoachService;
+    private final IdeaFinderService ideaFinderService;
 
     @GetMapping("/channel/mine")
     public ResponseEntity<Map<String, Object>> myChannel(
@@ -110,6 +112,14 @@ public class AnalyticsWorkspaceController {
             throw new IllegalArgumentException("transcript is too long (maximum 400,000 characters)");
         }
         return ResponseEntity.ok(speakingCoachService.analyze(videoId, transcript));
+    }
+
+    /** Idea finder: outliers on a topic, uncovered ideas, title patterns and follow-ups. */
+    @GetMapping("/ideas")
+    public ResponseEntity<Map<String, Object>> ideas(
+            @RequestParam String topic,
+            @RequestParam(defaultValue = "all") String format) {
+        return ResponseEntity.ok(ideaFinderService.findIdeas(topic, format));
     }
 
     @GetMapping("/benchmarks")

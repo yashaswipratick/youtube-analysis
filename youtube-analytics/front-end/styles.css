@@ -73,3 +73,6 @@
 .speaking-paste{grid-column:1/-1}.speaking-paste summary{cursor:pointer;color:var(--muted);font-size:12px;margin-bottom:8px}.speaking-paste textarea{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;font-size:12px}
 .speaking-quote{margin:0 0 14px;padding:12px 14px;border-left:3px solid var(--red);background:var(--panel2);border-radius:0 10px 10px 0;font-size:13px;line-height:1.55;color:var(--text)}
 tr.speaking-drop td{background:var(--redsoft)}.speaking-excerpt{max-width:420px;font-size:11px;color:var(--muted)}
+/* Idea finder */
+.idea-link{margin-left:auto;font-size:11px;color:var(--muted)}.idea-chips{display:flex;flex-wrap:wrap;gap:7px}.idea-chips .tag{text-transform:none;letter-spacing:0}
+tr.idea-underused td{background:rgba(242,178,80,.07)}.video-link{color:var(--text);text-decoration:none;font-weight:600}.video-link:hover{text-decoration:underline}
