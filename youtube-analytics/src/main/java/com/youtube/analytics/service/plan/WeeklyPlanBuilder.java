@@ -118,6 +118,8 @@ public class WeeklyPlanBuilder {
 
     private static Map<String, Object> action(String area, String priority, String title, String detail, String link, String videoId) {
         Map<String, Object> a = new LinkedHashMap<>();
+        // Stable within a week (same area and title), so a ticked action stays ticked on reload.
+        a.put("id", area.toLowerCase(Locale.ROOT) + "-" + Integer.toHexString(title.hashCode()));
         a.put("area", area);
         a.put("priority", priority);
         a.put("title", title);

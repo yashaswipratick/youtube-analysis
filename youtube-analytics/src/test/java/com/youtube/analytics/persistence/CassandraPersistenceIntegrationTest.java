@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.youtube.analytics.config.CassandraOAuth2AuthorizedClientService;
 import com.youtube.analytics.config.CassandraSchemaInitializer;
 import com.youtube.analytics.service.creatorcoach.CreatorCoachStore;
+import com.youtube.analytics.service.progress.ProgressStore;
 import com.youtube.analytics.service.vlogscript.VlogScriptStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,7 @@ class CassandraPersistenceIntegrationTest {
     private CqlSession session;
     private CreatorCoachStore store;
     private VlogScriptStore vlogScriptStore;
+    private ProgressStore progressStore;
     private String ownerId;
 
     @BeforeEach
@@ -46,12 +48,14 @@ class CassandraPersistenceIntegrationTest {
         ObjectMapper mapper = new ObjectMapper();
         store = new CreatorCoachStore(session, mapper);
         vlogScriptStore = new VlogScriptStore(session, mapper);
+        progressStore = new ProgressStore(session, mapper);
         ownerId = "cassandra-it-" + UUID.randomUUID();
     }
 
     @AfterEach
     void tearDown() {
         if (vlogScriptStore != null && ownerId != null) vlogScriptStore.deleteAllForOwner(ownerId);
+        if (progressStore != null && ownerId != null) progressStore.deleteAllForOwner(ownerId);
         if (store != null && ownerId != null) store.deleteAllForOwner(ownerId);
         if (session != null) session.close();
     }
@@ -166,5 +170,22 @@ class CassandraPersistenceIntegrationTest {
         } finally {
             oauthStore.removeAuthorizedClient("google", principal);
         }
+    }
+
+    @Test
+    void progressSnapshotsCanBeSavedReplacedListedAndDeleted() {
+        progressStore.save(ownerId, ProgressStore.Kind.SPEAKING, "vid1", Map.of("fillersPerMinute", 8.1, "title", "मतलब test"));
+        progressStore.save(ownerId, ProgressStore.Kind.SPEAKING, "vid1", Map.of("fillersPerMinute", 3.2, "title", "मतलब test"));
+        progressStore.save(ownerId, ProgressStore.Kind.SPEAKING, "vid2", Map.of("fillersPerMinute", 4.0));
+        progressStore.save(ownerId, ProgressStore.Kind.WEEK_ACTIONS, "2026-12-07", Map.of("doneIds", java.util.List.of("a")));
+
+        assertThat(progressStore.list(ownerId, ProgressStore.Kind.SPEAKING)).hasSize(2);
+        assertThat(progressStore.get(ownerId, ProgressStore.Kind.SPEAKING, "vid1")).get()
+                .satisfies(m -> assertThat(m).containsEntry("fillersPerMinute", 3.2).containsEntry("title", "मतलब test"));
+        assertThat(progressStore.list(ownerId, ProgressStore.Kind.SPEAKING).get(0)).containsKeys("subjectId", "recordedAt");
+
+        progressStore.deleteAllForOwner(ownerId);
+        assertThat(progressStore.list(ownerId, ProgressStore.Kind.SPEAKING)).isEmpty();
+        assertThat(progressStore.get(ownerId, ProgressStore.Kind.WEEK_ACTIONS, "2026-12-07")).isEmpty();
     }
 }

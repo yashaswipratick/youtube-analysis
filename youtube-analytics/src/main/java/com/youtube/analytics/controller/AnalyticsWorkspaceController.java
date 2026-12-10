@@ -1,5 +1,8 @@
 package com.youtube.analytics.controller;
 
+import com.youtube.analytics.service.progress.ProgressService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import com.youtube.analytics.service.plan.WeeklyPlanService;
 import com.youtube.analytics.service.shorts.ShortsCoachService;
 import com.youtube.analytics.service.checkup.UploadCheckupService;
@@ -40,6 +43,7 @@ public class AnalyticsWorkspaceController {
     private final UploadCheckupService uploadCheckupService;
     private final ShortsCoachService shortsCoachService;
     private final WeeklyPlanService weeklyPlanService;
+    private final ProgressService progressService;
 
     @GetMapping("/channel/mine")
     public ResponseEntity<Map<String, Object>> myChannel(
@@ -105,32 +109,55 @@ public class AnalyticsWorkspaceController {
 
     /** Speaking Coach analysis of a video's narration, using its own captions. */
     @GetMapping("/speaking/{videoId}")
-    public ResponseEntity<Map<String, Object>> speaking(@PathVariable String videoId) {
-        return ResponseEntity.ok(speakingCoachService.analyze(videoId, null));
+    public ResponseEntity<Map<String, Object>> speaking(@PathVariable String videoId, @AuthenticationPrincipal OAuth2User principal) {
+        Map<String, Object> result = speakingCoachService.analyze(videoId, null);
+        progressService.recordSpeaking(ownerIdOrNull(principal), result);
+        return ResponseEntity.ok(result);
     }
 
     /** Speaking Coach analysis using a pasted transcript (SRT, VTT, "[mm:ss] text" lines or plain text). */
     @PostMapping("/speaking/{videoId}")
     public ResponseEntity<Map<String, Object>> speakingWithTranscript(
-            @PathVariable String videoId, @RequestBody Map<String, String> body) {
+            @PathVariable String videoId, @RequestBody Map<String, String> body, @AuthenticationPrincipal OAuth2User principal) {
         String transcript = body == null ? null : body.get("transcript");
         if (transcript != null && transcript.length() > 400_000) {
             throw new IllegalArgumentException("transcript is too long (maximum 400,000 characters)");
         }
-        return ResponseEntity.ok(speakingCoachService.analyze(videoId, transcript));
+        Map<String, Object> result = speakingCoachService.analyze(videoId, transcript);
+        progressService.recordSpeaking(ownerIdOrNull(principal), result);
+        return ResponseEntity.ok(result);
     }
 
     /** New-upload check-up: one upload against your earlier uploads at the same age. Defaults to the latest long-form video. */
     @GetMapping("/video/checkup")
-    public ResponseEntity<Map<String, Object>> uploadCheckup(@RequestParam(required = false) String videoId) {
-        return ResponseEntity.ok(uploadCheckupService.checkup(videoId));
+    public ResponseEntity<Map<String, Object>> uploadCheckup(@RequestParam(required = false) String videoId,
+                                                             @AuthenticationPrincipal OAuth2User principal) {
+        Map<String, Object> result = uploadCheckupService.checkup(videoId);
+        progressService.recordCheckup(ownerIdOrNull(principal), result);
+        return ResponseEntity.ok(result);
     }
 
     /** This week: a short plan from the tracker, the latest upload's check-up, Shorts Coach and recent publishing. */
     @GetMapping("/week")
     public ResponseEntity<Map<String, Object>> week(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate) {
-        return ResponseEntity.ok(weeklyPlanService.week(targetDate));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetDate,
+            @AuthenticationPrincipal OAuth2User principal) {
+        return ResponseEntity.ok(weeklyPlanService.week(targetDate, ownerIdOrNull(principal)));
+    }
+
+    /** Progress over time: speaking, upload and weekly-plan history with trends. */
+    @GetMapping("/progress")
+    public ResponseEntity<Map<String, Object>> progress(@AuthenticationPrincipal OAuth2User principal) {
+        return ResponseEntity.ok(progressService.progress(requireOwner(principal)));
+    }
+
+    /** Tick or untick one of this week's actions. Body: {"actionId": "...", "done": true}. */
+    @PostMapping("/progress/actions")
+    public ResponseEntity<Map<String, Object>> actionDone(@RequestBody Map<String, Object> body,
+                                                          @AuthenticationPrincipal OAuth2User principal) {
+        String actionId = body == null ? null : java.util.Objects.toString(body.get("actionId"), null);
+        boolean done = body != null && Boolean.TRUE.equals(body.get("done"));
+        return ResponseEntity.ok(progressService.setActionDone(requireOwner(principal), actionId, done));
     }
 
     /** Shorts Coach: which Shorts turn viewers into subscribers, which lengths work, where viewers swipe away. */
@@ -151,5 +178,20 @@ public class AnalyticsWorkspaceController {
     @GetMapping("/benchmarks")
     public ResponseEntity<Map<String, Object>> benchmark(@RequestParam String query) {
         return ResponseEntity.ok(workspaceService.benchmark(query));
+    }
+
+    /** The signed-in creator's stable Google ID, or null (progress is then simply not recorded). */
+    private static String ownerIdOrNull(OAuth2User principal) {
+        if (principal == null) return null;
+        String subject = java.util.Objects.toString((Object) principal.getAttribute("sub"), "");
+        if (subject.isBlank()) subject = java.util.Objects.toString(principal.getName(), "");
+        return subject.isBlank() ? null : subject;
+    }
+
+    private static String requireOwner(OAuth2User principal) {
+        String owner = ownerIdOrNull(principal);
+        if (owner == null) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "Sign in with Google to see your progress.");
+        return owner;
     }
 }

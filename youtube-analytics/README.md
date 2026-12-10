@@ -79,13 +79,15 @@ To change the backend port, start it with `SERVER_PORT=8090 mvn spring-boot:run`
 
 | Section | Tabs | Built from |
 | --- | --- | --- |
-| **This week** (`#/week`, start page) | This week | `GET /analytics/workspace/week?targetDate=`: one plan from the 1M tracker, the latest upload's check-up, Shorts coach, the last 7 days of publishing and your best recent video; the latest Speaking Coach focus is kept in the browser |
+| **This week** (`#/week`, start page) | This week, Progress | `GET /analytics/workspace/week?targetDate=`: one plan from the 1M tracker, the latest upload's check-up, Shorts coach, the last 7 days of publishing and your best recent video, with actions you can tick off (`POST /analytics/workspace/progress/actions`); `GET /analytics/workspace/progress`: speaking, upload and weekly-plan history with trends |
 | **Video Doctor** (`#/video`) | New upload check-up, Deep-dive, Story coach report | `GET /analytics/workspace/video/checkup?videoId=`: an upload against your earlier uploads of the same format at the same age, diagnosed as packaging, retention, reach or conversion; workspace video analysis; Creator Coach report |
 | **Growth** (`#/growth`) | 1M tracker, Overview, Channel, Long-form, Period reports, My progress | `GET /analytics/workspace/growth/milestone` (pace, projections, target date, milestones); workspace channel/reports; Creator Coach progress |
 | **Shorts Lab** (`#/shorts`) | Shorts coach, Overview, Library, Performance, Shorts vs long-form | `GET /analytics/workspace/shorts/coach`: Shorts ranked by subscribers per 1,000 views, length buckets, loops, early swipes, weekly cadence and traffic sources; Shorts-only views and the format comparison |
 | **Speaking Coach** (`#/speaking`) | Analyze a video | `GET`/`POST /analytics/workspace/speaking/{videoId}`: pace, filler words, opening 30 seconds, section-by-section retention drops, repeated phrases, silences |
 | **Studio** (`#/studio`) | VlogScript Studio, Next video planner, My style | VlogScript Studio; Creator Coach planner and style |
 | **Ideas** (`#/ideas`) | Idea finder, Keyword lab, Similar videos, Video vs competitor | `GET /analytics/workspace/ideas?topic=&format=`: outlier videos (views ≥ 2× channel subscribers), coverage against your titles, title patterns, search suggestions, follow-ups; keyword, benchmark and competitor tools |
+
+Progress history is stored in Cassandra (`progress_record_by_owner`, keyed by the signed-in Google account): each Speaking Coach run, upload check-up and weekly plan saves a small snapshot, and **Delete my data** removes it with the rest of the creator's records.
 
 The 1M tracker, Speaking Coach, Idea finder, upload check-up, Shorts coach and weekly plan keep their calculations in pure classes (`GrowthMilestoneCalculator`, `SpeechAnalyzer`, `IdeaScorer`, `UploadCheckupCalculator`, `ShortsCoachCalculator`, `WeeklyPlanBuilder`) with unit tests. Speaking Coach reads captions only for your own videos (YouTube's captions API restriction) and measures words and timestamps, not tone or energy; a transcript can be pasted instead. Each Idea finder run uses about 104 of the default 10,000 daily YouTube Data API quota units.
 

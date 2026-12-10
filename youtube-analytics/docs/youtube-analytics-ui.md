@@ -20,7 +20,7 @@ The UI is a single page that opens on **This week** (a plan built from the other
 
 | Section | Tabs | Built from |
 | --- | --- | --- |
-| **This week** (`#/week`, start page) | This week | `GET /analytics/workspace/week?targetDate=`: one plan from the 1M tracker, the latest upload's check-up, Shorts coach, the last 7 days of publishing and your best recent video; the latest Speaking Coach focus is kept in the browser |
+| **This week** (`#/week`, start page) | This week, Progress | `GET /analytics/workspace/week?targetDate=`: one plan from the 1M tracker, the latest upload's check-up, Shorts coach, the last 7 days of publishing and your best recent video, with actions you can tick off (`POST /analytics/workspace/progress/actions`); `GET /analytics/workspace/progress`: speaking, upload and weekly-plan history with trends |
 | **Video Doctor** (`#/video`) | New upload check-up, Deep-dive, Story coach report | `GET /analytics/workspace/video/checkup?videoId=`: an upload against your earlier uploads of the same format at the same age, diagnosed as packaging, retention, reach or conversion; workspace video analysis; Creator Coach report |
 | **Growth** (`#/growth`) | 1M tracker, Overview, Channel, Long-form, Period reports, My progress | `GET /analytics/workspace/growth/milestone` (pace, projections, target date, milestones); workspace channel/reports; Creator Coach progress |
 | **Shorts Lab** (`#/shorts`) | Shorts coach, Overview, Library, Performance, Shorts vs long-form | `GET /analytics/workspace/shorts/coach`: Shorts ranked by subscribers per 1,000 views, length buckets, loops, early swipes, weekly cadence and traffic sources; Shorts-only views and the format comparison |

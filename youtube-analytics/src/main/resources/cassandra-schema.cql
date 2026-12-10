@@ -63,3 +63,14 @@ CREATE TABLE IF NOT EXISTS youtube_analytics.oauth2_authorized_client (
 -- Upgrade the earlier OAuth table schema without copying or retaining token values.
 ALTER TABLE youtube_analytics.oauth2_authorized_client ADD IF NOT EXISTS access_token_value text;
 ALTER TABLE youtube_analytics.oauth2_authorized_client ADD IF NOT EXISTS refresh_token_value text;
+
+-- Progress history: one compact snapshot per analyzed video (SPEAKING, CHECKUP) or week
+-- (WEEK, WEEK_ACTIONS). Re-running an analysis replaces that subject's snapshot.
+CREATE TABLE IF NOT EXISTS youtube_analytics.progress_record_by_owner (
+    owner_id text,
+    kind text,
+    subject_id text,
+    payload text,
+    recorded_at timestamp,
+    PRIMARY KEY ((owner_id, kind), subject_id)
+);

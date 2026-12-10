@@ -6,6 +6,7 @@ import com.youtube.analytics.service.checkup.UploadCheckupService;
 import com.youtube.analytics.service.growth.GrowthMilestoneService;
 import com.youtube.analytics.service.plan.WeeklyPlanBuilder.BestVideo;
 import com.youtube.analytics.service.plan.WeeklyPlanBuilder.Publishing;
+import com.youtube.analytics.service.progress.ProgressService;
 import com.youtube.analytics.service.shorts.ShortsCoachService;
 import com.youtube.analytics.service.uploads.ChannelUploadsService;
 import com.youtube.analytics.service.uploads.ChannelUploadsService.Upload;
@@ -30,9 +31,10 @@ public class WeeklyPlanService {
     private final ShortsCoachService shortsCoachService;
     private final ChannelUploadsService channelUploads;
     private final YouTubeStudioReportsService reportsService;
+    private final ProgressService progressService;
     private final WeeklyPlanBuilder builder = new WeeklyPlanBuilder();
 
-    public Map<String, Object> week(LocalDate targetDate) {
+    public Map<String, Object> week(LocalDate targetDate, String ownerId) {
         LocalDate today = LocalDate.now(AnalyticsDateRangeResolver.REPORTING_ZONE);
         List<String> unavailable = new ArrayList<>();
         Map<String, Object> milestone = attempt("1M tracker", () -> growthMilestoneService.milestone(null,
@@ -42,9 +44,12 @@ public class WeeklyPlanService {
         Publishing publishing = attempt("Recent uploads", () -> publishing(today), unavailable);
         BestVideo best = attempt("Top videos", () -> bestVideo(today), unavailable);
 
+        if (checkup != null) progressService.recordCheckup(ownerId, checkup);
+
         Map<String, Object> plan = builder.build(milestone, checkup, shorts, publishing, best, today);
         plan.put("weekOf", today.toString());
         plan.put("unavailable", unavailable);
+        plan.put("doneActionIds", progressService.recordWeek(ownerId, plan));
         return plan;
     }
 
