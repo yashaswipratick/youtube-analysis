@@ -32,7 +32,8 @@ import java.util.Set;
  * title patterns that work in the niche, search suggestions, and follow-ups to the
  * creator's own subscriber-winning videos.
  *
- * <p>Each run costs about 104 YouTube Data API quota units (one search is 100) out of the
+ * <p>A run costs about 104 YouTube Data API quota units (one search is 100), or about 204 for
+ * long-form, which searches medium (4–20 min) and long (20 min+) videos separately, out of the
  * default 10,000 per day.
  */
 @Slf4j
@@ -41,7 +42,8 @@ import java.util.Set;
 public class IdeaFinderService {
 
     private static final String DATA_API = "https://www.googleapis.com/youtube/v3";
-    private static final int SEARCH_RESULTS = 25;
+    private static final int SEARCH_RESULTS = 50;
+    public static final long DEFAULT_MAX_SUBSCRIBERS = 500_000;
     private static final int MAX_OWN_VIDEOS = 500;
     private static final long SHORTS_MAX_SECONDS = 180;
 
@@ -52,19 +54,25 @@ public class IdeaFinderService {
     private final YouTubeStudioReportsService studioReportsService;
     private final IdeaScorer scorer = new IdeaScorer();
 
-    public Map<String, Object> findIdeas(String topic, String format) {
+    public Map<String, Object> findIdeas(String topic, String format, Long maxSubscribers) {
         if (topic == null || topic.trim().length() < 2) throw new IllegalArgumentException("topic must contain at least 2 characters");
         String cleanTopic = topic.trim();
         String resolvedFormat = format == null || format.isBlank() ? "all" : format.trim().toLowerCase();
         if (!Set.of("all", "shorts", "long-form").contains(resolvedFormat)) {
             throw new IllegalArgumentException("format must be all, shorts or long-form");
         }
+        long sizeLimit = maxSubscribers == null ? DEFAULT_MAX_SUBSCRIBERS : maxSubscribers;
+        if (sizeLimit < 0) throw new IllegalArgumentException("maxSubscribers must be 0 (no limit) or more");
         LocalDate today = LocalDate.now(AnalyticsDateRangeResolver.REPORTING_ZONE);
         Set<String> topicWords = scorer.keywords(cleanTopic);
         List<String> notes = new ArrayList<>();
 
         String myChannelId = String.valueOf(youTubeDataService.getMyChannelSummary().get("channelId"));
-        List<Candidate> candidates = searchCandidates(cleanTopic, resolvedFormat, today, myChannelId);
+        List<Candidate> found = searchCandidates(cleanTopic, resolvedFormat, today, myChannelId);
+        // Giant channels drown out what a growing channel can learn from; leave them out unless asked.
+        List<Candidate> candidates = sizeLimit == 0 ? found : found.stream()
+                .filter(c -> c.channelSubscribers() == null || c.channelSubscribers() <= sizeLimit).toList();
+        int tooBig = found.size() - candidates.size();
         List<String> ownTitles = ownTitles(notes);
         List<OwnWinner> winners = ownWinners(today, notes);
         List<String> suggestions = suggestions(cleanTopic, notes);
@@ -81,6 +89,9 @@ public class IdeaFinderService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("topic", cleanTopic);
         result.put("format", resolvedFormat);
+        result.put("maxSubscribers", sizeLimit);
+        result.put("resultsFound", found.size());
+        result.put("excludedBigChannels", tooBig);
         result.put("searchedSince", today.minusYears(1).toString());
         result.put("ideas", scorer.ideas(outliers, suggestions, ownTitles, topicWords, winners, cleanTopic));
         result.put("outliers", outliers);
@@ -95,27 +106,38 @@ public class IdeaFinderService {
         notes.add("Outliers are videos from the last 12 months with at least " + (int) IdeaScorer.OUTLIER_MULTIPLE
                 + "× as many views as their channel has subscribers (channels under 1,000 subscribers are counted as 1,000). They show topics that travel beyond a channel's own audience.");
         notes.add("\"Covered by you\" compares title words only, ignoring the topic itself; check the matching title before skipping an idea.");
-        notes.add("Search suggestions show what people type, not how many search it. Each run uses about 104 of your 10,000 daily YouTube API quota units.");
+        if (tooBig > 0) notes.add(String.format(java.util.Locale.ROOT, "%d of %d results came from channels with more than %,d subscribers and were left out. Raise the channel size limit to include them.", tooBig, found.size(), sizeLimit));
+        notes.add("Search suggestions show what people type, not how many search it. This run used about " + ("long-form".equals(resolvedFormat) ? 204 : 104) + " of your 10,000 daily YouTube API quota units.");
         result.put("notes", notes);
         return result;
     }
 
     private List<Candidate> searchCandidates(String topic, String format, LocalDate today, String myChannelId) {
         String publishedAfter = OffsetDateTime.of(today.minusYears(1).atStartOfDay(), ZoneOffset.UTC).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
-        Map<String, String> params = new LinkedHashMap<>();
-        params.put("part", "snippet");
-        params.put("type", "video");
-        params.put("order", "viewCount");
-        params.put("maxResults", String.valueOf(SEARCH_RESULTS));
-        params.put("q", topic);
-        params.put("publishedAfter", publishedAfter);
-        if ("shorts".equals(format)) params.put("videoDuration", "short");
-        JsonNode search = dataApi("/search", params);
-        List<String> ids = new ArrayList<>();
-        search.path("items").forEach(item -> {
-            String id = item.path("id").path("videoId").asText("");
-            if (!id.isBlank()) ids.add(id);
-        });
+        // Ask YouTube for the right length up front; filtering afterwards left long-form with a handful of results.
+        List<String> durations = switch (format) {
+            case "shorts" -> List.of("short");
+            case "long-form" -> List.of("medium", "long");
+            default -> List.of("any");
+        };
+        int perSearch = "long-form".equals(format) ? SEARCH_RESULTS / 2 : SEARCH_RESULTS;
+        Set<String> idSet = new LinkedHashSet<>();
+        for (String duration : durations) {
+            Map<String, String> params = new LinkedHashMap<>();
+            params.put("part", "snippet");
+            params.put("type", "video");
+            // Relevance, not view count: view count puts the biggest channels on top for any broad topic.
+            params.put("order", "relevance");
+            params.put("maxResults", String.valueOf(perSearch));
+            params.put("q", topic);
+            params.put("publishedAfter", publishedAfter);
+            params.put("videoDuration", duration);
+            dataApi("/search", params).path("items").forEach(item -> {
+                String id = item.path("id").path("videoId").asText("");
+                if (!id.isBlank()) idSet.add(id);
+            });
+        }
+        List<String> ids = new ArrayList<>(idSet);
         if (ids.isEmpty()) return List.of();
 
         JsonNode videos = dataApi("/videos", Map.of("part", "snippet,contentDetails,statistics", "id", String.join(",", ids)));

@@ -148,4 +148,81 @@ class SpeechAnalyzerTest {
         assertThat(plain).hasSize(1);
         assertThat(plain.get(0).start()).isEqualTo(-1.0);
     }
+
+    // ---- Hindi captions with an English title (real-channel case) ----------------------------
+
+    /** A 20-minute Hindi video: opens on music, then speech; viewers leave sharply at 0:15–0:30. */
+    private static List<Segment> hindiVideo() {
+        List<Segment> out = new ArrayList<>();
+        out.add(new Segment(0, 6, "[संगीत]"));
+        out.add(new Segment(6, 9, "[संगीत] ही [संगीत] मी [हौसला बढ़ाने की आवाज़]"));
+        for (double t = 10; t < 1200; t += 4) {
+            out.add(new Segment(t, t + 3, t < 40 ? "भैया ये क्या है मतलब अभी तो एयरपोर्ट पे बहुत भीड़ है यार" : "हम लोग अब डिनर के लिए जा रहे हैं [ __ ] देखते हैं"));
+        }
+        return out;
+    }
+
+    private static List<RetentionPoint> earlyExitRetention() {
+        List<RetentionPoint> curve = new ArrayList<>();
+        for (int i = 0; i <= 100; i++) {
+            double seconds = i * 12.0;   // 100 points over 1,200 seconds
+            curve.add(new RetentionPoint(i / 100.0, seconds < 15 ? 0.9 : seconds <= 30 ? 0.5 : 0.45 - i * 0.002));
+        }
+        return curve;
+    }
+
+    @Test
+    void keepsHindiWordsWholeAndIgnoresHindiFunctionWordsInRepeatedPhrases() {
+        Map<String, Object> r = analyzer.analyze(hindiVideo(), 1200.0, List.of(), "Airport Chaos");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> phrases = (List<Map<String, Object>>) r.get("repeatedPhrases");
+        assertThat(phrases).isNotEmpty();
+        // Vowel signs stay attached: "डिनर" and "देखते", never fragments like "रह ह".
+        assertThat(phrases).allSatisfy(p -> assertThat(String.valueOf(p.get("phrase"))).doesNotContain("रह ह"));
+        assertThat(phrases).anySatisfy(p -> assertThat(String.valueOf(p.get("phrase"))).contains("डिनर"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void leavesSoundLabelsOutOfSpeechNumbers() {
+        Map<String, Object> r = analyzer.analyze(hindiVideo(), 1200.0, List.of(), "Airport Chaos");
+        Map<String, Object> hook = (Map<String, Object>) r.get("hook");
+        // The [संगीत]-only cue is not speech; the first real word is "ही" at 0:06.
+        assertThat(hook.get("firstWordAtSeconds")).isEqualTo(6.0);
+        assertThat((String) hook.get("text")).doesNotContain("संगीत").doesNotContain("[");
+        Map<String, Object> labels = (Map<String, Object>) r.get("soundLabels");
+        assertThat(labels.get("total")).isEqualTo(4);
+        assertThat(((List<Map<String, Object>>) labels.get("counts")).get(0)).containsEntry("label", "संगीत").containsEntry("count", 3);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void countsHindiFillers() {
+        Map<String, Object> r = analyzer.analyze(hindiVideo(), 1200.0, List.of(), "Airport Chaos");
+        List<Map<String, Object>> counts = (List<Map<String, Object>>) ((Map<String, Object>) r.get("fillers")).get("counts");
+        assertThat(counts).extracting(c -> c.get("filler")).contains("मतलब", "यार");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void skipsTitleCheckWhenTitleAndCaptionsUseDifferentScripts() {
+        Map<String, Object> r = analyzer.analyze(hindiVideo(), 1200.0, List.of(), "Airport Chaos, Dinner Surprise");
+        Map<String, Object> hook = (Map<String, Object>) r.get("hook");
+        assertThat(hook.get("titleCheck")).isEqualTo("DIFFERENT_SCRIPT");
+        assertThat((String) hook.get("titleCheckNote")).contains("Latin").contains("Devanagari");
+        assertThat((List<Map<String, Object>>) r.get("recommendations"))
+                .noneMatch(rec -> String.valueOf(rec.get("recommendation")).contains("never say the title"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void findsTheBiggestExitInTheFirstTwoMinutes() {
+        Map<String, Object> r = analyzer.analyze(hindiVideo(), 1200.0, earlyExitRetention(), "Airport Chaos");
+        List<Map<String, Object>> opening = (List<Map<String, Object>>) r.get("opening");
+        assertThat(opening).hasSize(8);
+        Map<String, Object> worst = opening.stream().filter(s -> Boolean.TRUE.equals(s.get("steepestDrop"))).findFirst().orElseThrow();
+        assertThat(worst).containsEntry("fromSeconds", 15.0).containsEntry("toSeconds", 30.0);
+        assertThat((List<Map<String, Object>>) r.get("recommendations"))
+                .anyMatch(rec -> "OPENING".equals(rec.get("area")) && String.valueOf(rec.get("recommendation")).contains("0:15–0:30"));
+    }
 }

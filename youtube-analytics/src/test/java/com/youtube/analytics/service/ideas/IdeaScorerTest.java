@@ -80,4 +80,23 @@ class IdeaScorerTest {
         assertThat(ideas).anyMatch(i -> String.valueOf(i.get("idea")).contains("coorg homestay"));
         assertThat(ideas).noneMatch(i -> String.valueOf(i.get("idea")).contains("Abbey Falls in monsoon"));
     }
+
+    @Test
+    void keepsDevanagariWordsWhole() {
+        assertThat(scorer.keywords("कूर्ग की सबसे सुंदर जगह")).contains("कूर्ग", "सुंदर").doesNotContain("स", "द");
+    }
+
+    @Test
+    void recognisesVlogTitlePatterns() {
+        List<String> winners = List.of("Drove 60 Kms Just For This Special Idli With Mom! 🚗❤️",
+                "A day in my life as a software engineer", "Why I quit my job | Log Kya Sochenge?");
+        List<Map<String, Object>> patterns = scorer.titlePatterns(winners, List.of("Coorg trip part 1"));
+        java.util.function.Function<String, Map<String, Object>> find = name -> patterns.stream()
+                .filter(p -> String.valueOf(p.get("pattern")).startsWith(name)).findFirst().orElseThrow();
+        assertThat(find.apply("Family").get("winnersPercent")).isEqualTo(33.0);
+        assertThat(find.apply("Day in my life").get("winnersPercent")).isEqualTo(33.0);
+        assertThat(find.apply("Emotion").get("winnersPercent")).isEqualTo(33.0);
+        assertThat(find.apply("Hinglish").get("winnersPercent")).isEqualTo(33.0);
+        assertThat(find.apply("Life milestone").get("winnersPercent")).isEqualTo(33.0);
+    }
 }

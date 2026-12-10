@@ -118,8 +118,9 @@ public class AnalyticsWorkspaceController {
     @GetMapping("/ideas")
     public ResponseEntity<Map<String, Object>> ideas(
             @RequestParam String topic,
-            @RequestParam(defaultValue = "all") String format) {
-        return ResponseEntity.ok(ideaFinderService.findIdeas(topic, format));
+            @RequestParam(defaultValue = "all") String format,
+            @RequestParam(required = false) Long maxSubscribers) {
+        return ResponseEntity.ok(ideaFinderService.findIdeas(topic, format, maxSubscribers));
     }
 
     @GetMapping("/benchmarks")

@@ -683,8 +683,15 @@ public class YouTubePublicApiService {
         try {
             String url = "https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q="
                     + URLEncoder.encode(q, StandardCharsets.UTF_8);
-            JsonNode response = publicWebClient.get().uri(URI.create(url)).retrieve()
-                    .bodyToMono(JsonNode.class).block();
+            // Google labels this reply text/javascript, so read it as text and parse the JSON ourselves.
+            String body = publicWebClient.get().uri(URI.create(url)).retrieve()
+                    .bodyToMono(String.class).block();
+            JsonNode response;
+            try {
+                response = body == null || body.isBlank() ? null : objectMapper.readTree(body);
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new IllegalStateException("YouTube autocomplete returned an unreadable reply", e);
+            }
             ArrayNode suggestions = objectMapper.createArrayNode();
             if (response != null && response.size() > 1 && response.get(1).isArray()) {
                 response.get(1).forEach(suggestions::add);

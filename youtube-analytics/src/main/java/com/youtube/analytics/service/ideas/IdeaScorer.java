@@ -29,7 +29,7 @@ public class IdeaScorer {
     /** Views at least this many times the channel's subscriber count mark an outlier. */
     static final double OUTLIER_MULTIPLE = 2.0;
     private static final long SUBSCRIBER_FLOOR = 1_000;
-    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{M}\\p{N}]+");
     private static final Set<String> STOPWORDS = Set.of(
             "the", "and", "for", "with", "this", "that", "from", "you", "your", "our", "are", "was", "were", "how",
             "what", "why", "who", "when", "where", "which", "into", "out", "all", "any", "can", "not", "but", "its",
@@ -50,6 +50,11 @@ public class IdeaScorer {
         TITLE_PATTERNS.put("Comparison", Pattern.compile("\\bvs\\.?\\b|versus|better than|or\\s+\\w+\\?"));
         TITLE_PATTERNS.put("Superlative", Pattern.compile("\\b(best|most|top|ultimate|cheapest|biggest|craziest|worst)\\b"));
         TITLE_PATTERNS.put("Complete guide", Pattern.compile("guide|how to|complete|everything|all you need|explained"));
+        TITLE_PATTERNS.put("Day in my life or routine", Pattern.compile("day in (the|my) life|daily routine|my routine|a day with|24 hours|week in (the|my) life|morning routine|night routine"));
+        TITLE_PATTERNS.put("Family or friends", Pattern.compile("\\b(mom|mother|maa|mummy|dad|father|papa|parents|wife|husband|family|friends?|bhai|brother|sister|didi|kids?|son|daughter)\\b"));
+        TITLE_PATTERNS.put("Emotion or surprise", Pattern.compile("[\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}]|!|surprise|shock|chaos|crying|emotional|finally|unexpected|crazy|disaster"));
+        TITLE_PATTERNS.put("Life milestone or change", Pattern.compile("\\b(first|quit|started|bought|moved|new (house|home|car|job)|left my|shifted|journey|story)\\b"));
+        TITLE_PATTERNS.put("Hinglish phrase", Pattern.compile("\\b(ka|ki|ke|kya|kyu|kaise|mein|hai|nahi|bhi|kar|gaya|diya|sochenge|log)\\b"));
         TITLE_PATTERNS.put("Season or timing", Pattern.compile("monsoon|winter|summer|rain|rainy|december|christmas|new year|diwali|season"));
     }
 

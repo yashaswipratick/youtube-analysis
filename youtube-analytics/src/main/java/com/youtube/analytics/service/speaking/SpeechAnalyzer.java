@@ -31,24 +31,49 @@ public class SpeechAnalyzer {
     static final int SECTIONS = 10;
     private static final double SILENCE_SECONDS = 5.0;
     private static final double HOOK_SECONDS = 30.0;
-    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}']+");
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{M}\\p{N}']+");
+    /** Caption sound labels such as [Music], [संगीत], [Applause] and the censored-word marker [ __ ]. */
+    private static final Pattern SOUND_LABEL = Pattern.compile("\\[[^\\]]*\\]|♪+");
+    private static final Pattern DEVANAGARI = Pattern.compile("\\p{IsDevanagari}");
+    private static final Pattern LATIN = Pattern.compile("\\p{IsLatin}");
+    private static final double OPENING_SECONDS = 120.0;
+    private static final double OPENING_STEP = 15.0;
     // Multi-word fillers are listed first so they are matched before their parts.
     private static final List<String> FILLERS = List.of(
             "you know", "i mean", "kind of", "sort of", "so yeah",
-            "um", "umm", "uh", "uhh", "hmm", "basically", "actually", "literally", "matlab");
+            "um", "umm", "uh", "uhh", "hmm", "basically", "actually", "literally", "matlab",
+            // Hindi, in Devanagari as YouTube writes Hindi captions.
+            "वो क्या है", "क्या बोलते हैं", "यू नो", "आई मीन", "मतलब", "यार", "हम्म", "उम्म", "अं", "बेसिकली", "एक्चुअली", "लिटरली");
     private static final Set<String> STOPWORDS = Set.of(
             "a", "an", "the", "and", "or", "but", "so", "to", "of", "in", "on", "at", "for", "with", "is", "are",
             "was", "were", "be", "been", "it", "its", "it's", "this", "that", "these", "those", "i", "we", "you", "he", "she",
             "they", "me", "us", "my", "our", "your", "their", "his", "her", "them", "as", "from", "by", "there", "here", "then",
             "than", "just", "very", "also", "not", "no", "yes", "do", "did", "have", "has", "had", "can", "will", "would", "could",
             "if", "what", "which", "who", "how", "all", "about", "up", "out", "into", "over", "get", "got", "going", "go", "one",
-            "now", "let's", "let", "i'm", "we're", "you're", "don't", "am", "some", "more", "really", "like");
+            "now", "let's", "let", "i'm", "we're", "you're", "don't", "am", "some", "more", "really", "like",
+            // Common Hindi function words.
+            "है", "हैं", "था", "थे", "थी", "हो", "रहा", "रहे", "रही", "के", "की", "का", "को", "में", "से", "पे", "पर", "और",
+            "तो", "ये", "वो", "यह", "वह", "भी", "ही", "ना", "नहीं", "कि", "एक", "मैं", "हम", "आप", "तुम", "क्या", "जो", "कर",
+            "करके", "लिए", "बहुत", "अभी", "फिर", "चलो", "ठीक", "हां", "ओके", "गया", "गए", "गई", "दे", "ले", "जा", "सब", "कुछ");
 
     public Map<String, Object> analyze(List<Segment> segments, Double durationSeconds,
                                        List<RetentionPoint> retention, String title) {
-        List<Segment> cues = segments == null ? List.of() : segments.stream()
+        List<Segment> raw = segments == null ? List.of() : segments.stream()
                 .filter(s -> s.text() != null && !s.text().isBlank()).toList();
-        if (cues.isEmpty()) throw new IllegalArgumentException("The transcript is empty.");
+        if (raw.isEmpty()) throw new IllegalArgumentException("The transcript is empty.");
+        // Sound labels are not speech: count them separately and measure only what was said.
+        Map<String, Integer> labels = new LinkedHashMap<>();
+        List<Segment> cues = new ArrayList<>();
+        for (Segment s : raw) {
+            Matcher m = SOUND_LABEL.matcher(s.text());
+            while (m.find()) {
+                String label = m.group().replaceAll("[\\[\\]]", "").trim();
+                if (!label.isEmpty() && !label.matches("_+")) labels.merge(label.startsWith("♪") ? "♪" : label, 1, Integer::sum);
+            }
+            String spoken = SOUND_LABEL.matcher(s.text()).replaceAll(" ").replaceAll("\\s+", " ").trim();
+            if (!words(spoken).isEmpty()) cues.add(new Segment(s.start(), s.end(), spoken));
+        }
+        if (cues.isEmpty()) throw new IllegalArgumentException("The captions contain only sound labels such as [Music], no speech.");
         boolean timed = cues.stream().allMatch(s -> s.start() >= 0);
         if (timed) cues = cues.stream().sorted(Comparator.comparingDouble(Segment::start)).toList();
         double lastEnd = timed ? cues.stream().mapToDouble(s -> Math.max(s.start(), s.end())).max().orElse(0) : 0;
@@ -62,6 +87,11 @@ public class SpeechAnalyzer {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("timed", timed);
+        result.put("soundLabels", Map.of(
+                "total", labels.values().stream().mapToInt(Integer::intValue).sum(),
+                "counts", labels.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(6)
+                        .map(e -> Map.<String, Object>of("label", e.getKey(), "count", e.getValue())).toList(),
+                "note", "Caption labels such as [Music] or [Applause] are left out of every speaking number."));
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("words", words);
         summary.put("durationSeconds", timed ? round(duration, 0) : null);
@@ -78,6 +108,7 @@ public class SpeechAnalyzer {
             result.put("hook", hook(cues, curve, duration, title));
             result.put("silences", silences(cues));
             result.put("sections", sections(cues, curve, duration));
+            if (duration >= 2 * OPENING_SECONDS) result.put("opening", opening(cues, curve, duration));
         }
         result.put("repeatedPhrases", repeatedPhrases(fullText));
         result.put("retentionAligned", timed && !curve.isEmpty() && duration > 0);
@@ -110,7 +141,7 @@ public class SpeechAnalyzer {
         result.put("counts", counts.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
                 .map(e -> Map.<String, Object>of("filler", e.getKey(), "count", e.getValue())).toList());
         result.put("examples", examples);
-        result.put("note", "Auto-generated captions usually leave out \"um\" and \"uh\", so these counts are a minimum.");
+        result.put("note", "Auto-generated captions usually leave out \"um\", \"uh\" and \"अं\", so these counts are a minimum.");
         return result;
     }
 
@@ -126,9 +157,17 @@ public class SpeechAnalyzer {
 
         List<String> keywords = titleKeywords(title);
         hook.put("titleKeywords", keywords);
+        String spokenScript = dominantScript(cues.stream().map(Segment::text).collect(Collectors.joining(" ")));
+        String titleScript = dominantScript(String.join(" ", keywords));
+        boolean comparable = keywords.isEmpty() || spokenScript == null || spokenScript.equals(titleScript);
+        hook.put("titleCheck", comparable ? "COMPARED" : "DIFFERENT_SCRIPT");
+        if (!comparable) {
+            hook.put("titleCheckNote", "The title is written in " + titleScript + " script but the captions are in " + spokenScript
+                    + ", so whether you say the title's words cannot be checked automatically. Listen to your first 15 seconds yourself.");
+        }
         Map<String, Object> mention = null;
         outer:
-        for (Segment cue : cues) {
+        for (Segment cue : comparable ? cues : List.<Segment>of()) {
             List<String> cueWords = words(cue.text());
             for (String keyword : keywords) {
                 if (cueWords.contains(keyword)) {
@@ -192,6 +231,32 @@ public class SpeechAnalyzer {
                 .sorted(Comparator.comparingDouble(s -> -((Number) s.get("dropPoints")).doubleValue()))
                 .limit(2).forEach(s -> s.put("steepestDrop", true));
         return sections;
+    }
+
+    /** The first two minutes in 15-second steps: where most viewers decide to leave. */
+    private List<Map<String, Object>> opening(List<Segment> cues, List<RetentionPoint> curve, double duration) {
+        List<Map<String, Object>> steps = new ArrayList<>();
+        for (double from = 0; from < OPENING_SECONDS; from += OPENING_STEP) {
+            double f = from, to = from + OPENING_STEP;
+            String text = cues.stream().filter(s -> s.start() >= f && s.start() < to).map(Segment::text).collect(Collectors.joining(" "));
+            Map<String, Object> step = new LinkedHashMap<>();
+            step.put("fromSeconds", f);
+            step.put("toSeconds", to);
+            step.put("words", countWords(text));
+            step.put("excerpt", excerpt(text, 18));
+            if (!curve.isEmpty()) {
+                Double start = watchRatioAt(curve, f / duration);
+                Double end = watchRatioAt(curve, to / duration);
+                step.put("retentionStartPercent", start == null ? null : round(start * 100, 1));
+                step.put("retentionEndPercent", end == null ? null : round(end * 100, 1));
+                step.put("dropPoints", start == null || end == null ? null : round((start - end) * 100, 1));
+            }
+            steps.add(step);
+        }
+        steps.stream().filter(s -> s.get("dropPoints") != null && ((Number) s.get("dropPoints")).doubleValue() > 0)
+                .max(Comparator.comparingDouble(s -> ((Number) s.get("dropPoints")).doubleValue()))
+                .ifPresent(s -> s.put("steepestDrop", true));
+        return steps;
     }
 
     private List<Map<String, Object>> repeatedPhrases(String text) {
@@ -263,12 +328,26 @@ public class SpeechAnalyzer {
             if (firstWord > 8) recs.add(rec("HOOK", "HIGH", "The first spoken word comes at " + clock(firstWord) + ". Start speaking, or put a strong line on screen, within the first 3–5 seconds."));
             Map<String, Object> mention = (Map<String, Object>) hook.get("firstTitleMention");
             List<String> keywords = (List<String>) hook.get("titleKeywords");
-            if (mention == null && !keywords.isEmpty()) {
+            if (!"COMPARED".equals(hook.get("titleCheck"))) {
+                // Nothing to flag: a Hindi narration of an English title cannot be matched word for word.
+            } else if (mention == null && !keywords.isEmpty()) {
                 recs.add(rec("HOOK", "HIGH", "You never say the title's main words (" + String.join(", ", keywords) + ") out loud. Say what the video is about, and what viewers get, in the first 15 seconds."));
             } else if (mention != null && ((Number) mention.get("atSeconds")).doubleValue() > 15) {
                 recs.add(rec("HOOK", "MEDIUM", "You first say \"" + mention.get("keyword") + "\" at " + clock(((Number) mention.get("atSeconds")).doubleValue())
                         + ". Viewers decide in the first seconds; name the place or promise from the title within 15 seconds."));
             }
+        }
+
+        List<Map<String, Object>> opening = (List<Map<String, Object>>) r.get("opening");
+        if (opening != null) {
+            opening.stream().filter(s -> Boolean.TRUE.equals(s.get("steepestDrop")) && ((Number) s.get("dropPoints")).doubleValue() >= 8)
+                    .findFirst().ifPresent(s -> {
+                        String when = clock(((Number) s.get("fromSeconds")).doubleValue()) + "–" + clock(((Number) s.get("toSeconds")).doubleValue());
+                        String said = String.valueOf(s.get("excerpt"));
+                        recs.add(rec("OPENING", "HIGH", "The biggest early exit is " + when + ": " + s.get("dropPoints") + " points of your audience leave"
+                                + (said.isBlank() ? " while nothing is said." : " while you say \"" + said + "\".")
+                                + " Make this moment show the payoff of the title, or cut it."));
+                    });
         }
 
         List<Map<String, Object>> sections = (List<Map<String, Object>>) r.get("sections");
@@ -333,6 +412,14 @@ public class SpeechAnalyzer {
         if (title == null) return List.of();
         return words(title).stream().filter(w -> w.length() >= 4 && !STOPWORDS.contains(w) && !w.matches("\\d+"))
                 .distinct().limit(5).toList();
+    }
+
+    /** "Devanagari", "Latin", or null when neither has letters. */
+    static String dominantScript(String text) {
+        long dev = DEVANAGARI.matcher(text).results().count();
+        long lat = LATIN.matcher(text).results().count();
+        if (dev == 0 && lat == 0) return null;
+        return dev > lat ? "Devanagari" : "Latin";
     }
 
     static Double watchRatioAt(List<RetentionPoint> curve, double ratio) {
