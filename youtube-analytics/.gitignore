@@ -22,3 +22,4 @@ src/main/resources/application-local/application.yml
 *.mp3
 *.json
 *.sh
+*.png
