@@ -46,6 +46,7 @@ public class AnalyticsWorkspaceController {
     private final WeeklyPlanService weeklyPlanService;
     private final ProgressService progressService;
     private final ScriptCoachService scriptCoachService;
+    private final com.youtube.analytics.service.YouTubeReachReportingService reachReportingService;
 
     @GetMapping("/channel/mine")
     public ResponseEntity<Map<String, Object>> myChannel(
@@ -134,9 +135,44 @@ public class AnalyticsWorkspaceController {
     @GetMapping("/video/checkup")
     public ResponseEntity<Map<String, Object>> uploadCheckup(@RequestParam(required = false) String videoId,
                                                              @AuthenticationPrincipal OAuth2User principal) {
-        Map<String, Object> result = uploadCheckupService.checkup(videoId);
+        Map<String, Object> result = uploadCheckupService.checkup(videoId, ownerIdOrNull(principal));
         progressService.recordCheckup(ownerIdOrNull(principal), result);
         return ResponseEntity.ok(result);
+    }
+
+    /**
+     * Impressions and click-through rate typed in from YouTube Studio, used while the Reporting API has none.
+     * Body: {"videoId", "impressions", "clickThroughRatePercent" (1.26 for 1.26%), "ageDays"}.
+     */
+    @PostMapping("/video/checkup/reach")
+    public ResponseEntity<Map<String, Object>> saveCheckupReach(@RequestBody Map<String, Object> body,
+                                                                @AuthenticationPrincipal OAuth2User principal) {
+        String owner = requireOwner(principal);
+        try {
+            return ResponseEntity.ok(uploadCheckupService.saveManualReach(owner, text(body, "videoId"),
+                    number(body, "impressions") == null ? null : Math.round(number(body, "impressions")),
+                    number(body, "clickThroughRatePercent"),
+                    number(body, "ageDays") == null ? null : (int) Math.round(number(body, "ageDays"))));
+        } catch (IllegalArgumentException ex) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
+    /** Why impressions and click-through rate are or are not available from the Reporting API. */
+    @GetMapping("/reach/status")
+    public ResponseEntity<Map<String, Object>> reachStatus() {
+        return ResponseEntity.ok(reachReportingService.status());
+    }
+
+    private static Double number(Map<String, Object> body, String key) {
+        Object v = body == null ? null : body.get(key);
+        if (v instanceof Number n) return n.doubleValue();
+        if (v == null || v.toString().isBlank()) return null;
+        try {
+            return Double.parseDouble(v.toString().replace(",", "").replace("%", "").trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(key + " must be a number.");
+        }
     }
 
     /** This week: a short plan from the tracker, the latest upload's check-up, Shorts Coach and recent publishing. */

@@ -39,7 +39,7 @@ public class WeeklyPlanService {
         List<String> unavailable = new ArrayList<>();
         Map<String, Object> milestone = attempt("1M tracker", () -> growthMilestoneService.milestone(null,
                 targetDate != null && targetDate.isAfter(today) ? targetDate : null), unavailable);
-        Map<String, Object> checkup = attempt("New upload check-up", () -> uploadCheckupService.checkup(null), unavailable);
+        Map<String, Object> checkup = attempt("New upload check-up", () -> uploadCheckupService.checkup(null, ownerId), unavailable);
         Map<String, Object> shorts = attempt("Shorts coach", shortsCoachService::coach, unavailable);
         Publishing publishing = attempt("Recent uploads", () -> publishing(today), unavailable);
         BestVideo best = attempt("Top videos", () -> bestVideo(today), unavailable);

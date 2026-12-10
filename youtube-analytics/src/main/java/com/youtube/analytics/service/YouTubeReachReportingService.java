@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.youtube.analytics.model.YouTubeReachReportResult;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -20,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.Set;
 
 /** Reads the asynchronous YouTube Reporting API reach report used for impressions and CTR. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class YouTubeReachReportingService {
@@ -30,6 +32,7 @@ public class YouTubeReachReportingService {
     private static final String CTR_COLUMN = "video_thumbnail_impressions_ctr";
     private static final String DATE_COLUMN = "date";
     private static final String VIDEO_ID_COLUMN = "video_id";
+    private static final int MAX_REPORT_PAGES = 20;
 
     private final WebClient youTubeWebClient;
     private final ObjectMapper objectMapper;
@@ -49,19 +52,20 @@ public class YouTubeReachReportingService {
         if (ranges == null || ranges.isEmpty()) return Collections.emptyMap();
         String jobId = findOrCreateJob();
         if (jobId == null) {
-            return unavailableFor(ranges.keySet());
-        }
-
-        JsonNode reports = listReports(jobId);
-        if (reports == null || !reports.has("reports")) {
+            log.info("REACH_UNAVAILABLE | reason=no reporting job could be found or created");
             return unavailableFor(ranges.keySet());
         }
 
         LocalDate requestedStart = ranges.values().stream().map(DateRange::startDate).min(LocalDate::compareTo).orElseThrow();
         LocalDate requestedEnd = ranges.values().stream().map(DateRange::endDate).max(LocalDate::compareTo).orElseThrow();
+        List<JsonNode> reports = listReports(jobId, requestedStart);
+        if (reports == null) {
+            log.info("REACH_UNAVAILABLE | job={} | reason=listing reports failed", jobId);
+            return unavailableFor(ranges.keySet());
+        }
         Map<String, ReachAggregation> totals = new LinkedHashMap<>();
 
-        for (JsonNode report : reports.get("reports")) {
+        for (JsonNode report : reports) {
             LocalDate reportStart = parseDate(report.path("startTime").asText(null));
             LocalDate reportEnd = parseDate(report.path("endTime").asText(null));
             if (reportStart == null || reportEnd == null || reportEnd.isBefore(requestedStart)
@@ -138,20 +142,156 @@ public class YouTubeReachReportingService {
         }
     }
 
-    private JsonNode listReports(String jobId) {
-        return getJson(BASE_URL + "/jobs/" + jobId + "/reports");
+    /**
+     * Every report covering {@code from} onwards, following all pages. YouTube sometimes issues a day's
+     * report again (corrected data); only the newest copy of each day is kept, so days are not counted twice.
+     * Returns null when the list could not be read.
+     */
+    private List<JsonNode> listReports(String jobId, LocalDate from) {
+        Map<String, JsonNode> newestPerDay = new LinkedHashMap<>();
+        String pageToken = null;
+        for (int page = 0; page < MAX_REPORT_PAGES; page++) {
+            String uri = BASE_URL + "/jobs/" + jobId + "/reports?startTimeAtOrAfter=" + from.minusDays(1) + "T00:00:00Z"
+                    + (pageToken == null ? "" : "&pageToken=" + java.net.URLEncoder.encode(pageToken, java.nio.charset.StandardCharsets.UTF_8));
+            JsonNode body = getJson(uri);
+            if (body == null) return page == 0 ? null : new ArrayList<>(newestPerDay.values());
+            for (JsonNode report : body.path("reports")) {
+                String day = report.path("startTime").asText("") + "|" + report.path("endTime").asText("");
+                JsonNode existing = newestPerDay.get(day);
+                if (existing == null || report.path("createTime").asText("").compareTo(existing.path("createTime").asText("")) > 0) {
+                    newestPerDay.put(day, report);
+                }
+            }
+            pageToken = body.path("nextPageToken").asText(null);
+            if (pageToken == null || pageToken.isBlank()) break;
+        }
+        return new ArrayList<>(newestPerDay.values());
+    }
+
+    /**
+     * Why impressions and click-through rate are (not) available: the reporting job, when it was
+     * created, and the newest day the reports cover. Used to explain a missing reach section.
+     */
+    public Map<String, Object> status() {
+        Map<String, Object> s = new LinkedHashMap<>();
+        Fetched jobs = fetch(BASE_URL + "/jobs");
+        if (jobs.error() != null) {
+            s.put("state", "ERROR");
+            boolean disabled = jobs.error().contains("SERVICE_DISABLED") || jobs.error().contains("accessNotConfigured")
+                    || jobs.error().contains("has not been used") || jobs.error().contains("is disabled");
+            boolean scope = jobs.error().contains("SCOPE") || jobs.error().contains("insufficient");
+            s.put("message", "YouTube refused the Reporting API request: " + jobs.error() + ". "
+                    + (disabled ? "Enable the \"YouTube Reporting API\" in Google Cloud Console for the project that owns this app's OAuth client, wait a few minutes, then try again."
+                    : scope ? "Disconnect and connect Google again so the app is granted the yt-analytics.readonly permission."
+                    : "Check that the \"YouTube Reporting API\" is enabled in Google Cloud Console for this app's project."));
+            return s;
+        }
+        JsonNode job = null;
+        for (JsonNode j : jobs.body().path("jobs")) {
+            if (REPORT_TYPE_ID.equals(j.path("reportTypeId").asText())) { job = j; break; }
+        }
+        if (job == null) {
+            s.put("state", "NO_JOB");
+            s.put("message", "No reach reporting job exists yet. Opening a check-up creates one; YouTube's first reports arrive within about 2 days.");
+            return s;
+        }
+        s.put("jobId", job.path("id").asText(null));
+        s.put("jobCreated", job.path("createTime").asText(null));
+        Fetched reports = fetch(BASE_URL + "/jobs/" + job.path("id").asText() + "/reports?startTimeAtOrAfter="
+                + LocalDate.now(java.time.ZoneOffset.UTC).minusDays(60) + "T00:00:00Z");
+        if (reports.error() != null) {
+            s.put("state", "ERROR");
+            s.put("message", "Listing reach reports failed (" + reports.error() + ").");
+            return s;
+        }
+        LocalDate newest = null;
+        LocalDate oldest = null;
+        JsonNode newestReport = null;
+        int count = 0;
+        for (JsonNode r : reports.body().path("reports")) {
+            LocalDate day = parseDate(r.path("startTime").asText(null));
+            if (day == null) continue;
+            count++;
+            if (newest == null || day.isAfter(newest)) { newest = day; newestReport = r; }
+            if (oldest == null || day.isBefore(oldest)) oldest = day;
+        }
+        if (newestReport != null) s.put("newestReportSample", sample(newestReport.path("downloadUrl").asText(null)));
+        s.put("reportsInLast60Days", count);
+        s.put("oldestReportDay", oldest == null ? null : oldest.toString());
+        s.put("newestReportDay", newest == null ? null : newest.toString());
+        s.put("morePages", reports.body().hasNonNull("nextPageToken"));
+        if (count == 0) {
+            s.put("state", "WAITING_FOR_FIRST_REPORTS");
+            s.put("message", "The reach reporting job exists (created " + s.get("jobCreated") + ") but YouTube has not delivered any reports yet. The first ones usually arrive within 2 days of the job being created.");
+        } else {
+            s.put("state", "READY");
+            s.put("message", "Reach reports cover " + oldest + " to " + newest + ".");
+        }
+        return s;
+    }
+
+    /** Column names, one row's date and click-through value, and whether dates parse: no video IDs or titles. */
+    private Map<String, Object> sample(String downloadUrl) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        String csv = downloadUrl == null ? null : downloadReport(downloadUrl);
+        if (csv == null || csv.isBlank()) {
+            out.put("downloaded", false);
+            return out;
+        }
+        String[] lines = csv.split("\\R");
+        List<String> headers = parseCsvLine(lines[0]);
+        out.put("downloaded", true);
+        out.put("columns", headers);
+        out.put("rows", lines.length - 1);
+        int dateIndex = headers.indexOf(DATE_COLUMN), ctrIndex = headers.indexOf(CTR_COLUMN);
+        double maxCtr = 0;
+        for (int i = 1; i < lines.length; i++) {
+            List<String> values = parseCsvLine(lines[i]);
+            if (i == 1 && dateIndex >= 0 && values.size() > dateIndex) {
+                out.put("sampleDate", values.get(dateIndex));
+                out.put("sampleDateParses", parseDate(values.get(dateIndex)) != null);
+            }
+            if (ctrIndex >= 0 && values.size() > ctrIndex) {
+                Double ctr = parseDouble(values.get(ctrIndex));
+                if (ctr != null) maxCtr = Math.max(maxCtr, ctr);
+            }
+        }
+        out.put("highestClickThroughValue", maxCtr);
+        return out;
+    }
+
+    private record Fetched(JsonNode body, String error) {}
+
+    private Fetched fetch(String uri) {
+        try {
+            JsonNode body = youTubeWebClient.get().uri(java.net.URI.create(uri)).retrieve().bodyToMono(JsonNode.class).block();
+            return new Fetched(body == null ? objectMapper.createObjectNode() : body, null);
+        } catch (org.springframework.web.reactive.function.client.WebClientResponseException ex) {
+            log.warn("REPORTING_API_ERROR | uri={} | status={} | body={}", uri.replaceAll("\\?.*", ""), ex.getStatusCode().value(),
+                    ex.getResponseBodyAsString().replaceAll("\\s+", " ").substring(0, Math.min(300, ex.getResponseBodyAsString().length())));
+            return new Fetched(null, "HTTP " + ex.getStatusCode().value() + googleReason(ex.getResponseBodyAsString()));
+        } catch (RuntimeException ex) {
+            log.warn("REPORTING_API_ERROR | uri={} | error={}", uri.replaceAll("\\?.*", ""), ex.getMessage());
+            return new Fetched(null, ex.getClass().getSimpleName());
+        }
+    }
+
+    /** Google's own explanation from an error body, e.g. " (SERVICE_DISABLED: YouTube Reporting API has not been used in project …)". */
+    private String googleReason(String body) {
+        try {
+            JsonNode error = objectMapper.readTree(body).path("error");
+            String reason = error.path("details").path(0).path("reason").asText(error.path("errors").path(0).path("reason").asText(""));
+            String message = error.path("message").asText("");
+            if (message.length() > 220) message = message.substring(0, 220) + "…";
+            String text = (reason.isBlank() ? "" : reason + ": ") + message;
+            return text.isBlank() ? "" : " (" + text + ")";
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private JsonNode getJson(String uri) {
-        try {
-            return youTubeWebClient.get()
-                    .uri(uri)
-                    .retrieve()
-                    .bodyToMono(JsonNode.class)
-                    .block();
-        } catch (RuntimeException ex) {
-            return null;
-        }
+        return fetch(uri).body();
     }
 
     private String downloadReport(String downloadUrl) {
@@ -248,8 +388,17 @@ public class YouTubeReachReportingService {
         return values;
     }
 
-    private LocalDate parseDate(String value) {
+    /** Report CSVs write dates as YYYYMMDD (20261205); report metadata uses ISO timestamps. Both are accepted. */
+    static LocalDate parseDate(String value) {
         if (value == null || value.isBlank()) return null;
+        String v = value.trim();
+        if (v.matches("\\d{8}")) {
+            try {
+                return LocalDate.parse(v, java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+            } catch (RuntimeException ex) {
+                return null;
+            }
+        }
         try {
             return LocalDate.parse(value.substring(0, Math.min(value.length(), 10)));
         } catch (RuntimeException ex) {

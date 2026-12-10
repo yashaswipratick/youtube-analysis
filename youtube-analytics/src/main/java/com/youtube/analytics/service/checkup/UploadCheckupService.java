@@ -5,6 +5,7 @@ import com.youtube.analytics.service.AnalyticsDateRangeResolver;
 import com.youtube.analytics.service.YouTubeReachReportingService;
 import com.youtube.analytics.service.YouTubeStudioReportsService;
 import com.youtube.analytics.service.checkup.UploadCheckupCalculator.VideoStats;
+import com.youtube.analytics.service.progress.ProgressStore;
 import com.youtube.analytics.service.uploads.ChannelUploadsService;
 import com.youtube.analytics.service.uploads.ChannelUploadsService.Upload;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * New-upload check-up: compares one upload with the creator's earlier uploads of the same
@@ -36,9 +38,15 @@ public class UploadCheckupService {
     private final ChannelUploadsService channelUploads;
     private final YouTubeStudioReportsService reportsService;
     private final YouTubeReachReportingService reachReportingService;
+    private final ProgressStore progressStore;
     private final UploadCheckupCalculator calculator = new UploadCheckupCalculator();
 
     public Map<String, Object> checkup(String videoId) {
+        return checkup(videoId, null);
+    }
+
+    /** With an owner, impressions and click-through rate typed in from YouTube Studio fill in for a missing reach report. */
+    public Map<String, Object> checkup(String videoId, String ownerId) {
         LocalDate today = LocalDate.now(AnalyticsDateRangeResolver.REPORTING_ZONE);
         LocalDate dataEnd = today.minusDays(DATA_LAG_DAYS);
         List<Upload> uploads = channelUploads.recentUploads(RECENT_UPLOADS);
@@ -85,6 +93,11 @@ public class UploadCheckupService {
         }
 
         VideoStats targetStats = stats(target, target.publishedOn(), windowEnd, reach);
+        Map<String, Object> manual = targetStats.impressions() == null ? manualReach(ownerId, target.videoId()) : null;
+        if (manual != null) {
+            Long impressions = Objects.equals(asLong(manual.get("ageDays")), (long) ageDays) ? asLong(manual.get("impressions")) : null;
+            targetStats = targetStats.withReach(impressions, asDouble(manual.get("clickThroughRate")));
+        }
         if (targetStats.views() == 0 && ageDays <= 3) {
             result.put("status", "TOO_EARLY");
             result.put("message", "YouTube Analytics has not reported views for this video yet. It usually takes " + DATA_LAG_DAYS + "–3 days.");
@@ -100,14 +113,22 @@ public class UploadCheckupService {
         }
         result.putAll(calculator.compare(targetStats, peerStats, ageDays));
         result.put("trafficSources", trafficSources(target, windowEnd));
-        boolean reachReady = targetStats.impressions() != null;
+        boolean reachReady = targetStats.clickThroughRate() != null;
         result.put("reachAvailable", reachReady);
+        result.put("reachSource", manual != null ? "MANUAL" : reachReady ? "REPORTING_API" : null);
+        if (manual != null) result.put("manualReach", manual);
 
         List<String> notes = new ArrayList<>();
         notes.add("Compared with your " + peerStats.size() + " most recent " + (target.isShort() ? "Shorts" : "long-form videos")
                 + " over their first " + ageDays + " day" + (ageDays == 1 ? "" : "s") + ", so older and newer videos are measured at the same age.");
-        if (!reachReady) {
-            notes.add("Impressions and click-through rate come from YouTube's Reporting API, which creates reports once a day and can run a few days behind. Until then, the packaging and reach checks are skipped.");
+        if (manual != null) {
+            notes.add("Impressions and click-through rate were typed in from YouTube Studio" + (manual.get("ageDays") == null ? "" : " for the first " + manual.get("ageDays") + " days")
+                    + ". Your other videos have no click-through data here, so it is judged against YouTube's typical 2–10% range.");
+        } else if (!reachReady) {
+            Map<String, Object> status = reachStatus();
+            result.put("reachStatus", status);
+            notes.add("Impressions and click-through rate are missing: " + status.getOrDefault("message", "the Reporting API has no data for this video yet.")
+                    + " You can type them in from YouTube Studio meanwhile.");
         }
         notes.add("Analytics days follow Pacific Time and are reported about " + DATA_LAG_DAYS + " days late; data runs through " + dataEnd + ".");
         result.put("notes", notes);
@@ -116,13 +137,57 @@ public class UploadCheckupService {
 
     // ---- data -----------------------------------------------------------------------------
 
+    /**
+     * Saves impressions and click-through rate copied from YouTube Studio for one of your videos.
+     * {@code clickThroughRatePercent} is as Studio shows it (1.26 for 1.26%); it is stored as a fraction.
+     */
+    public Map<String, Object> saveManualReach(String ownerId, String videoId, Long impressions, Double clickThroughRatePercent, Integer ageDays) {
+        if (ownerId == null) throw new IllegalArgumentException("Sign in to save numbers from YouTube Studio.");
+        if (videoId == null || videoId.isBlank()) throw new IllegalArgumentException("A video is required.");
+        if (clickThroughRatePercent == null || clickThroughRatePercent < 0 || clickThroughRatePercent > 100)
+            throw new IllegalArgumentException("Click-through rate must be a percentage between 0 and 100, as YouTube Studio shows it.");
+        if (impressions != null && impressions < 0) throw new IllegalArgumentException("Impressions cannot be negative.");
+        if (ageDays != null && (ageDays < 1 || ageDays > MAX_AGE_DAYS)) throw new IllegalArgumentException("Days must be between 1 and " + MAX_AGE_DAYS + ".");
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("impressions", impressions);
+        m.put("clickThroughRate", Math.round(clickThroughRatePercent * 100) / 10_000.0);
+        m.put("ageDays", ageDays);
+        m.put("enteredOn", LocalDate.now(AnalyticsDateRangeResolver.REPORTING_ZONE).toString());
+        progressStore.save(ownerId, ProgressStore.Kind.MANUAL_REACH, videoId.trim(), m);
+        return m;
+    }
+
+    private Map<String, Object> manualReach(String ownerId, String videoId) {
+        if (ownerId == null) return null;
+        try {
+            return progressStore.get(ownerId, ProgressStore.Kind.MANUAL_REACH, videoId).orElse(null);
+        } catch (RuntimeException ex) {
+            log.warn("Could not read typed-in reach numbers: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    private Map<String, Object> reachStatus() {
+        try {
+            return reachReportingService.status();
+        } catch (RuntimeException ex) {
+            return Map.of("state", "ERROR", "message", "the Reporting API could not be checked (" + ex.getMessage() + ").");
+        }
+    }
+
     private VideoStats stats(Upload u, LocalDate from, LocalDate to, Map<String, YouTubeReachReportResult> reach) {
         Map<String, Object> m = reportsService.videoTotals(u.videoId(), from, to);
         YouTubeReachReportResult r = reach.getOrDefault(u.videoId(), YouTubeReachReportResult.unavailable());
         return new VideoStats(u.videoId(), u.title(), asLong(m.get("views")), asDouble(m.get("estimatedMinutesWatched")),
                 asDouble(m.get("averageViewPercentage")), asDouble(m.get("averageViewDuration")), asLong(m.get("subscribersGained")),
                 asLong(m.get("likes")), asLong(m.get("comments")), asLong(m.get("shares")),
-                r.available() ? r.impressions() : null, r.available() ? r.impressionsClickThroughRate() : null);
+                r.available() ? r.impressions() : null, r.available() ? asFraction(r.impressionsClickThroughRate()) : null,
+                u.durationSeconds());
+    }
+
+    /** The report's click-through rate may be a fraction (0.0126) or a percentage (1.26); compare fractions. */
+    static Double asFraction(Double ctr) {
+        return ctr == null ? null : ctr > 1 ? ctr / 100.0 : ctr;
     }
 
     private List<Map<String, Object>> trafficSources(Upload target, LocalDate end) {

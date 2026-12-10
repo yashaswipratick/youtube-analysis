@@ -21,7 +21,8 @@ import java.util.Optional;
 @DependsOn("cassandraSchemaInitializer")
 public class ProgressStore {
 
-    public enum Kind { SPEAKING, CHECKUP, WEEK, WEEK_ACTIONS }
+    /** MANUAL_REACH: impressions and click-through rate typed in from YouTube Studio, per video. */
+    public enum Kind { SPEAKING, CHECKUP, WEEK, WEEK_ACTIONS, MANUAL_REACH }
 
     private static final TypeReference<LinkedHashMap<String, Object>> MAP_TYPE = new TypeReference<>() {};
 

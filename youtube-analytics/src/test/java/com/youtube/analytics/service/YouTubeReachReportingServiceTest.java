@@ -57,6 +57,61 @@ class YouTubeReachReportingServiceTest {
     }
 
     @Test
+    void followsReportPagesAndCountsARegeneratedDayOnce() {
+        List<String> urls = new ArrayList<>();
+        ExchangeFunction exchangeFunction = request -> {
+            String url = request.url().toString();
+            urls.add(url);
+            if (request.url().getPath().equals("/v1/jobs")) {
+                return json("{\"jobs\":[{\"id\":\"job-1\",\"reportTypeId\":\"channel_reach_basic_a1\"}]}");
+            }
+            if (request.url().getPath().equals("/v1/jobs/job-1/reports") && !url.contains("pageToken")) {
+                return json("{\"reports\":[{\"startTime\":\"2026-12-05T08:00:00Z\",\"endTime\":\"2026-12-06T08:00:00Z\",\"createTime\":\"2026-12-07T10:00:00Z\",\"downloadUrl\":\"https://reports.test/old.csv\"}],"
+                        + "\"nextPageToken\":\"p2+/=\"}");
+            }
+            if (request.url().getPath().equals("/v1/jobs/job-1/reports")) {
+                return json("{\"reports\":["
+                        + "{\"startTime\":\"2026-12-05T08:00:00Z\",\"endTime\":\"2026-12-06T08:00:00Z\",\"createTime\":\"2026-12-09T10:00:00Z\",\"downloadUrl\":\"https://reports.test/new.csv\"},"
+                        + "{\"startTime\":\"2026-12-06T08:00:00Z\",\"endTime\":\"2026-12-07T08:00:00Z\",\"createTime\":\"2026-12-08T10:00:00Z\",\"downloadUrl\":\"https://reports.test/day2.csv\"}]}");
+            }
+            if (url.equals("https://reports.test/new.csv")) return csv("date,video_id,video_thumbnail_impressions,video_thumbnail_impressions_ctr\n20261205,v1,1000,0.012\n");
+            if (url.equals("https://reports.test/old.csv")) return csv("date,video_id,video_thumbnail_impressions,video_thumbnail_impressions_ctr\n20261205,v1,900,0.010\n");
+            if (url.equals("https://reports.test/day2.csv")) return csv("date,video_id,video_thumbnail_impressions,video_thumbnail_impressions_ctr\n20261206,v1,670,0.014\n");
+            return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+        };
+
+        YouTubeReachReportResult result = service(exchangeFunction).getVideoReach("v1", "2026-12-05", "2026-12-08");
+
+        assertThat(urls).anyMatch(u -> u.contains("startTimeAtOrAfter=2026-12-04T00:00:00Z"));
+        assertThat(urls).anyMatch(u -> u.contains("pageToken=p2%2B%2F%3D"));
+        assertThat(urls).noneMatch(u -> u.contains("old.csv"));
+        assertThat(result.impressions()).isEqualTo(1670L);
+    }
+
+    @Test
+    void statusExplainsMissingReportsAndRefusals() {
+        ExchangeFunction waiting = request -> {
+            if (request.url().getPath().equals("/v1/jobs")) {
+                return json("{\"jobs\":[{\"id\":\"job-1\",\"reportTypeId\":\"channel_reach_basic_a1\",\"createTime\":\"2026-12-09T00:00:00Z\"}]}");
+            }
+            return json("{}");
+        };
+        assertThat(service(waiting).status()).containsEntry("state", "WAITING_FOR_FIRST_REPORTS").containsEntry("jobCreated", "2026-12-09T00:00:00Z");
+
+        ExchangeFunction refused = request -> Mono.just(ClientResponse.create(HttpStatus.FORBIDDEN)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE).body("{\"error\":{\"message\":\"insufficient scope\"}}").build());
+        assertThat(service(refused).status()).containsEntry("state", "ERROR");
+        assertThat((String) service(refused).status().get("message")).contains("HTTP 403");
+
+        ExchangeFunction disabled = request -> Mono.just(ClientResponse.create(HttpStatus.FORBIDDEN)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body("{\"error\":{\"code\":403,\"message\":\"YouTube Reporting API has not been used in project 123 before or it is disabled.\","
+                        + "\"details\":[{\"reason\":\"SERVICE_DISABLED\"}]}}").build());
+        assertThat((String) service(disabled).status().get("message"))
+                .contains("SERVICE_DISABLED: YouTube Reporting API has not been used").contains("Enable the \"YouTube Reporting API\"");
+    }
+
+    @Test
     void createsReachJobWhenNoneExistsAndReturnsUnavailableUntilReportExists() {
         List<RequestRecord> requests = new ArrayList<>();
         ExchangeFunction exchangeFunction = request -> {
