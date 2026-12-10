@@ -73,14 +73,20 @@ Open `http://localhost:3000/` (use `localhost` consistently rather than switchin
 
 To change the backend port, start it with `SERVER_PORT=8090 mvn spring-boot:run`, set `GOOGLE_REDIRECT_URI=http://localhost:8090/login/oauth2/code/google`, and update `apiBaseUrl` in `front-end/config.js` to `http://localhost:8090`. Also set `CORS_ALLOWED_ORIGINS` if the frontend origin changes, and `UI_BASE_URL` if the UI URL changes. Register the same `GOOGLE_REDIRECT_URI` value in the Google OAuth client's authorized redirect URIs; Google redirects to the Spring Boot callback port, never the UI port. CORS origins are configured with `CORS_ALLOWED_ORIGINS` (comma-separated).
 
-### Format-specific dashboards
+### One workspace, six sections
 
-The frontend has two independent dashboard pages, each with its own sidebar and format-restricted library, video deep-dive, and comparison screens:
+`http://localhost:3000/` is the only dashboard page. Its sidebar has one section per focus area, and each section has tabs (routes such as `#/shorts/library`):
 
-- `http://localhost:3000/shorts.html` — Shorts dashboard.
-- `http://localhost:3000/long-form.html` — long-form video dashboard.
+| Section | Tabs | Built from |
+| --- | --- | --- |
+| **Video Doctor** (`#/video`) | Deep-dive, Story coach report | Workspace video analysis (retention, discovery, CTR, recommendations); Creator Coach report |
+| **Growth** (`#/growth`) | Overview, Channel, Long-form, Period reports, My progress | Workspace channel/reports; long-form library and performance; Creator Coach progress |
+| **Shorts Lab** (`#/shorts`) | Overview, Library, Performance, Shorts vs long-form | Shorts-only views and the format comparison |
+| **Speaking Coach** (`#/speaking`) | Overview | Planned (step 3); links to the existing transcript tools |
+| **Studio** (`#/studio`) | VlogScript Studio, Next video planner, My style | VlogScript Studio; Creator Coach planner and style |
+| **Ideas** (`#/ideas`) | Keyword lab, Similar videos, Video vs competitor | Keyword, benchmark and competitor transcript tools |
 
-Both pages use the same configurable backend origin from `front-end/config.js` and existing workspace API. Format filtering is based on duration (180 seconds or less is a Shorts approximation), not an authoritative Shorts-tab classification. Each dashboard analyzes videos selected from its matching recent-upload sample and keeps its comparison rows within that format.
+Creator Coach (`creator-coach.html`) and VlogScript Studio (`vlogscript-studio/`) are embedded in their tabs and can still be opened on their own. Clicking any video title opens it in Video Doctor. Shorts are identified by duration (180 seconds or less), an approximation rather than YouTube's Shorts-tab classification, and Shorts and long-form are compared only within their own format.
 
 The workspace layer is under `/api/youtube-analytics/v1/analytics/workspace` and provides channel/video analysis, Shorts/long-form comparison, upload consistency, keyword opportunity candidates, public comparable videos, and rolling period reports. See [docs/youtube-analytics-ui.md](docs/youtube-analytics-ui.md) for endpoint contracts, metric limitations, and definitions.
 

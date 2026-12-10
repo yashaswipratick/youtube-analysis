@@ -59,4 +59,9 @@
 @media(max-width:760px){.creator-guide-grid,.glossary-grid{grid-template-columns:1fr}}
 
 /* Competitor transcript editor */
-.field textarea{width:100%;min-width:0;resize:vertical;background:#1a1d24;border:1px solid #363b46;border-radius:9px;color:#f0f1f4;padding:11px 12px;font:inherit;font-size:11px;line-height:1.65;min-height:180px}.field textarea:focus,.field input:focus,.field select:focus{outline:2px solid var(--format-accent,var(--red));outline-offset:1px}.transcript-evidence{white-space:pre-wrap;overflow-wrap:anywhere}
+.field textarea{width:100%;min-width:0;resize:vertical;background:#1a1d24;border:1px solid #363b46;border-radius:9px;color:#f0f1f4;padding:11px 12px;font:inherit;font-size:11px;line-height:1.65;min-height:180px}.field textarea:focus,.field input:focus,.field select:focus{outline:2px solid var(--format-accent,var(--red));outline-offset:1px}.transcript-evidence{white-space:pre-wrap;overflow-wrap:anywhere}/* Single workspace: six sections with tabs. */
+.nav-item{text-decoration:none}.nav-copy{display:flex;flex-direction:column;gap:2px;min-width:0}.nav-copy small{font-size:10px;font-weight:400;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.subnav{display:flex;gap:6px;flex-wrap:wrap;padding:14px 34px 0;max-width:1620px;width:100%;margin:0 auto}.subnav:empty{display:none}
+.subnav-tab{padding:8px 14px;border-radius:999px;border:1px solid var(--line);color:var(--muted);text-decoration:none;font-size:12px;transition:.15s}.subnav-tab:hover{color:var(--text);background:var(--panel2)}.subnav-tab.active{background:var(--redsoft);border-color:transparent;color:#ff7986;font-weight:700}
+.embed-frame{display:block;width:100%;height:calc(100vh - 205px);min-height:560px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+@media(max-width:1180px){.subnav{padding:12px 23px 0}}

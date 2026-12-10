@@ -16,14 +16,20 @@ python3 -m http.server 3000 --bind 127.0.0.1 --directory front-end
 
 Open `http://localhost:3000/`. The UI calls the backend base URL from `front-end/config.js` (`apiBaseUrl`, default `http://localhost:8080`) with credentials for its OAuth session. The direct backend OAuth URL is `http://localhost:8080/oauth2/authorization/google`; after sign-in it ends at the backend OAuth success JSON response. A login initiated from the UI returns to the UI after authentication.
 
-The two format-specific pages can be opened in separate tabs/windows:
+The UI is a single page with six sections, one per focus area, selected from the sidebar; each section's tabs are hash routes:
 
-- `/shorts.html` — a Shorts-only sidebar and navigation (Overview, Shorts library, Shorts analytics, Performance).
-- `/long-form.html` — a long-form-only sidebar and navigation (Overview, Video library, Video analytics, Performance).
+| Section | Tabs | Built from |
+| --- | --- | --- |
+| **Video Doctor** (`#/video`) | Deep-dive, Story coach report | Workspace video analysis (retention, discovery, CTR, recommendations); Creator Coach report |
+| **Growth** (`#/growth`) | Overview, Channel, Long-form, Period reports, My progress | Workspace channel/reports; long-form library and performance; Creator Coach progress |
+| **Shorts Lab** (`#/shorts`) | Overview, Library, Performance, Shorts vs long-form | Shorts-only views and the format comparison |
+| **Speaking Coach** (`#/speaking`) | Overview | Planned (step 3); links to the existing transcript tools |
+| **Studio** (`#/studio`) | VlogScript Studio, Next video planner, My style | VlogScript Studio; Creator Coach planner and style |
+| **Ideas** (`#/ideas`) | Keyword lab, Similar videos, Video vs competitor | Keyword, benchmark and competitor transcript tools |
 
-Each page filters the library and comparisons to the selected format. Duration is used as an approximation (180 seconds or less for Shorts), not a definitive Shorts-tab flag. Both pages load `front-end/config.js`, so changing `apiBaseUrl` changes the backend destination for all frontend pages.
+Shorts and long-form views filter the library and comparisons to one format. Duration is used as an approximation (180 seconds or less for Shorts), not a definitive Shorts-tab flag. All pages load `front-end/config.js`, so changing `apiBaseUrl` changes the backend destination everywhere.
 
-The separate beginner-friendly creator coaching experience is available at `http://localhost:3000/creator-coach.html` while the frontend server is running. It uses its own `creator-coach.html`, `creator-coach.css`, and `creator-coach.js` files, with dedicated navigation for My videos, My progress, Next video planner, My style, and Help. Links to it are available from the full workspace and both format-specific dashboards. The existing analytics pages are kept intact. This screen uses the `/api/youtube-analytics/v1` creator-coach API and displays only plain-language report fields; it does not expose OAuth tokens or raw AI responses.
+The separate beginner-friendly creator coaching experience is available at `http://localhost:3000/creator-coach.html` while the frontend server is running. It uses its own `creator-coach.html`, `creator-coach.css`, and `creator-coach.js` files, with dedicated navigation for My videos, My progress, Next video planner, My style, and Help. The workspace embeds its pages in the Video Doctor, Growth and Studio tabs using `?embedded=1&page=<page>`, which hides its own sidebar and opens the requested page. This screen uses the `/api/youtube-analytics/v1` creator-coach API and displays only plain-language report fields; it does not expose OAuth tokens or raw AI responses.
 
 The dashboard uses plain HTML, CSS and JavaScript. It does not need a Node.js server or a third-party charting runtime. The API port uses `SERVER_PORT`; when changed, update `apiBaseUrl` and the Google authorized redirect URI. Configure UI return URL with `UI_BASE_URL` and allowed frontend origins with the comma-separated `CORS_ALLOWED_ORIGINS` setting.
 

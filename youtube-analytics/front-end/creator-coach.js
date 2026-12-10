@@ -1222,13 +1222,19 @@
     if (themeColor) themeColor.content = normalized === "dark" ? "#171a22" : "#f5f5f8";
   }
   async function startup() {
+    // Embedded inside the main workspace (index.html): hide this page's own navigation
+    // and open the page requested by the host, e.g. ?embedded=1&page=planner.
+    const params = new URLSearchParams(location.search);
+    const embedded = params.get("embedded") === "1";
+    const startPage = ["videos","progress","planner","style","help"].includes(params.get("page")) ? params.get("page") : "videos";
+    if (embedded) document.documentElement.classList.add("cc-embedded");
     let theme = "dark";
     try { theme = localStorage.getItem("creator-coach-theme") || theme; } catch {}
     applyTheme(theme);
     $("#cc-theme-toggle").addEventListener("click",()=>applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
     $("#cc-menu").addEventListener("click",()=>sidebar.classList.toggle("open"));
     const connected = await checkAuth();
-    if (connected) await loadPage("videos");
+    if (connected) { navToTitleOnly(startPage); await loadPage(startPage); }
   }
   document.addEventListener("keydown", event => {
     const marker = event.target.closest?.('circle[data-action="inspect-moment"]');
